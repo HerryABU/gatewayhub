@@ -51,6 +51,10 @@ export default {
   cleanup: (retainDays) => api.post('/stats/cleanup', { retain_days: retainDays }),
   // 地理
   geo: (days = 7) => api.get('/stats/geo', { params: { days } }),
+  // 访问日志：客户端指纹 / 威胁判定 / 流量 / 泄露处置
+  listLogs: (params) => api.get('/logs', { params }),
+  logFacets: () => api.get('/logs/facets'),
+  logSummary: () => api.get('/logs/summary'),
   // 合规
   compliance: () => api.get('/compliance'),
   // 健康检查

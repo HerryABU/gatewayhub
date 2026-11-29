@@ -75,6 +75,10 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.GET("/stats/trend", h.StatsTrend)
 				admin.GET("/stats/geo", h.StatsGeo)
 				admin.POST("/stats/cleanup", h.StatsCleanup)
+				// 访问日志：客户端指纹/威胁判定/流量/泄露处置
+				admin.GET("/logs", h.ListLogs)
+				admin.GET("/logs/facets", h.LogFacets)
+				admin.GET("/logs/summary", h.LogSummary)
 
 				// 健康检查状态条
 				admin.GET("/health", h.HealthStatus)

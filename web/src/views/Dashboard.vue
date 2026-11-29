@@ -75,6 +75,7 @@
         <Health v-show="activeTab === 'health'" />
         <StatsPanel v-show="activeTab === 'stats'" />
         <VisitorGeo v-show="activeTab === 'geo'" />
+        <AccessLogs v-show="activeTab === 'logs'" />
         <Security v-show="activeTab === 'security'" />
         <Migration v-show="activeTab === 'migration'" />
         <Backup v-show="activeTab === 'backup'" />
@@ -122,6 +123,7 @@ import FriendLinks from './FriendLinks.vue'
 import Isolation from './Isolation.vue'
 import StatsPanel from './StatsPanel.vue'
 import VisitorGeo from './VisitorGeo.vue'
+import AccessLogs from './AccessLogs.vue'
 import Compliance from './Compliance.vue'
 import Security from './Security.vue'
 import Migration from './Migration.vue'
@@ -146,6 +148,7 @@ const navItems = computed(() => [
   { key: 'health', icon: '🩺', label: t('nav.health'), sub: t('health.autoCheck') },
   { key: 'stats', icon: '📊', label: t('nav.stats'), sub: t('stats.trend') },
   { key: 'geo', icon: '🌍', label: t('nav.geo'), sub: t('geo.title') },
+  { key: 'logs', icon: '📜', label: t('nav.logs'), sub: t('logs.title') },
   { key: 'security', icon: '🛡️', label: t('nav.security'), sub: t('security.ddos') },
   { key: 'migration', icon: '🗄️', label: t('nav.migration'), sub: t('migration.title') },
   { key: 'backup', icon: '💾', label: t('nav.backup'), sub: t('backup.scheduled') },
