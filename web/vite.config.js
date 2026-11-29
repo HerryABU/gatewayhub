@@ -18,7 +18,9 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    emptyOutDir: false,
+    // 必须清空：dist 被 Go embed 整目录打包，旧 hash 的 js/css 不清会跟着进 exe，
+    // 体积虚胖（实测 60MB→4.3MB）且泄漏历史版本产物。留 false 曾累积 26 个旧文件。
+    emptyOutDir: true,
     chunkSizeWarningLimit: 2000
   }
 })
