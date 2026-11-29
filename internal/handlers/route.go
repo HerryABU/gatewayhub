@@ -36,7 +36,9 @@ type routeReq struct {
 	OAuthRedirectMap string `json:"oauth_redirect_map"`
 	Passthrough      bool   `json:"passthrough"`
 	ResponseStrip    string `json:"response_strip"`
-		IframeBridge     string `json:"iframe_bridge"`
+	IframeBridge     string `json:"iframe_bridge"`
+	SessionBridge    string `json:"session_bridge"`
+	UpstreamProxy    string `json:"upstream_proxy"`
 }
 
 // validatePrefix 校验转发名（支持多级前缀，如 "v2/beta"，每段以小写字母开头）
@@ -133,6 +135,8 @@ func (h *Handler) CreateRoute(c *gin.Context) {
 		Passthrough      bool   `json:"passthrough"`
 		ResponseStrip    string `json:"response_strip"`
 		IframeBridge     string `json:"iframe_bridge"`
+		SessionBridge    string `json:"session_bridge"`
+		UpstreamProxy    string `json:"upstream_proxy"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.fail(c, 1001, "参数校验失败")
@@ -201,6 +205,8 @@ func (h *Handler) CreateRoute(c *gin.Context) {
 		Passthrough:      req.Passthrough,
 		ResponseStrip:    strings.TrimSpace(req.ResponseStrip),
 		IframeBridge:     strings.TrimSpace(req.IframeBridge),
+		SessionBridge:    strings.TrimSpace(req.SessionBridge),
+		UpstreamProxy:    strings.TrimSpace(req.UpstreamProxy),
 	}
 	if err := h.DB.Create(&route).Error; err != nil {
 		h.fail(c, 2001, "创建失败")
@@ -276,6 +282,8 @@ func (h *Handler) UpdateRoute(c *gin.Context) {
 	route.Passthrough = req.Passthrough
 	route.ResponseStrip = strings.TrimSpace(req.ResponseStrip)
 	route.IframeBridge = strings.TrimSpace(req.IframeBridge)
+	route.SessionBridge = strings.TrimSpace(req.SessionBridge)
+	route.UpstreamProxy = strings.TrimSpace(req.UpstreamProxy)
 	if err := h.DB.Save(&route).Error; err != nil {
 		h.fail(c, 2001, "更新失败")
 		return

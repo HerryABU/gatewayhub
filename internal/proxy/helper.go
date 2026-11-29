@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"path"
@@ -79,4 +80,44 @@ func clientIPFrom(remoteAddr string, header http.Header) string {
 		return host
 	}
 	return remoteAddr
+}
+
+// sessionBridgeCfg 是 Route.SessionBridge 的解析结果。
+type sessionBridgeCfg struct {
+	Enabled    bool   `json:"enabled"`
+	DropSecure bool   `json:"drop_secure"`
+	SessionKey string `json:"session_key"` // 空=单用户固定 key；将来可接用户会话 ID
+}
+
+// parseSessionBridge 解析会话桥接配置；非法 JSON 视为关闭。
+func parseSessionBridge(raw string) sessionBridgeCfg {
+	var cfg sessionBridgeCfg
+	if raw == "" {
+		return cfg
+	}
+	if json.Unmarshal([]byte(raw), &cfg) != nil {
+		return sessionBridgeCfg{}
+	}
+	return cfg
+}
+
+// sessionKeyFor 从请求派生会话键。
+// 单用户模式用配置里的固定 key（或 "default"）；架构预留：若配置 session_key
+// 为空且请求带 gw_sid / JWT，可在此接入按用户隔离（当前固定，避免越权串号）。
+func sessionKeyFor(req *http.Request, cfg sessionBridgeCfg) string {
+	if cfg.SessionKey != "" {
+		return cfg.SessionKey
+	}
+	if sid := req.Header.Get("X-Gateway-Session"); sid != "" {
+		return sid
+	}
+	return "default"
+}
+
+// cookieNameOf 从 Set-Cookie 原值取 cookie 名（等号前）。
+func cookieNameOf(raw string) string {
+	if i := strings.IndexByte(raw, '='); i > 0 {
+		return strings.TrimSpace(raw[:i])
+	}
+	return ""
 }

@@ -56,7 +56,18 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 	// 用自签名证书，默认校验会直接 502（而健康检查的 TCP 兜底还会误报 healthy）。
 	// 注意这是「网关→后端」这一段，浏览器→网关的 TLS 不受影响；
 	// 默认仍严格校验，避免把正常外站降级成可被中间人攻击。
+	// 上游代理：网关→目标站这一段走中转代理（浏览器连不通目标站时）。
+	// 用 http.ProxyURL 对 http/https(CONNECT) 都生效；解析失败视为直连。
+	// 默认 nil（直连）——刻意不用 ProxyFromEnvironment，避免环境里的系统代理
+	// 悄悄改变所有路由的出口行为。
+	var proxyFn func(*http.Request) (*url.URL, error)
+	if r.UpstreamProxy != "" {
+		if pu, uerr := url.Parse(r.UpstreamProxy); uerr == nil && pu.Host != "" {
+			proxyFn = http.ProxyURL(pu)
+		}
+	}
 	transport := &http.Transport{
+		Proxy: proxyFn,
 		TLSClientConfig: func() *tls.Config {
 			if !r.TLSSkipVerify {
 				return nil
@@ -114,6 +125,8 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 			}
 		}
 	}
+	// 会话桥接：网关侧保管后端 Set-Cookie（含 HttpOnly），请求时注入会话。
+	sbCfg := parseSessionBridge(r.SessionBridge)
 	// 通用删除规则：解析 {"headers":[...],"cookies":[...]}。
 	if r.ResponseStrip != "" {
 		var strip struct {
@@ -140,15 +153,50 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 			if r.CookieHat != "" {
 				cookie.RewriteRequest(req.Header, r.CookieHat, r.DropForeign)
 			}
+			// 会话桥接：把仓库中该会话的目标站 cookie 注入下游请求。
+			// 只补仓库里保管、且浏览器本次没带上的 cookie（避免覆盖浏览器直传值）。
+			if sbCfg.Enabled {
+				sk := sessionKeyFor(req, sbCfg)
+				host := p.Host
+				if h, _, err := net.SplitHostPort(host); err == nil {
+					host = h
+				}
+				if bridged := m.sessionJar.RequestCookieHeader(sk, r.Prefix, host); bridged != "" {
+					existing := req.Header.Get("Cookie")
+					if existing != "" {
+						req.Header.Set("Cookie", existing+"; "+bridged)
+					} else {
+						req.Header.Set("Cookie", bridged)
+					}
+				}
+			}
 			// 仅接受 gzip，便于在 ModifyResponse 中解压重写后再压缩
 			req.Header.Set("Accept-Encoding", "gzip")
 		},
 		Transport: transport,
 		ModifyResponse: func(resp *http.Response) error {
 			var cookies []string
-			if r.CookieHat != "" {
+			if r.CookieHat != "" || sbCfg.Enabled {
 				cookies = resp.Header.Values("Set-Cookie")
 				resp.Header.Del("Set-Cookie")
+			}
+			// 会话桥接：先看后端下发了什么 cookie（含 HttpOnly/Secure），
+			// 从响应里截走、存进仓库；随后用网关域名重新下发给浏览器。
+			var bridged []string
+			if sbCfg.Enabled && len(cookies) > 0 && resp.Request != nil {
+				sk := sessionKeyFor(resp.Request, sbCfg)
+				for _, raw := range cookies {
+					if m.sessionJar.Put(sk, r.Prefix, raw) {
+						// 重下发：从 jar 再取一次拿到解析后的完整属性（保留 HttpOnly）。
+						name := cookieNameOf(raw)
+						for _, c := range m.sessionJar.Snapshot(sk, r.Prefix) {
+							if c.Name == name {
+								bridged = append(bridged, c.SetCookieHeader(sbCfg.DropSecure))
+								break
+							}
+						}
+					}
+				}
 			}
 			if err := rw.Modify(resp); err != nil {
 				return err
@@ -156,11 +204,17 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 			if len(cookies) == 0 {
 				return nil
 			}
-			res := cookie.RewriteSetCookies(cookies, cookie.SetCookieOptions{
-				Hat: r.CookieHat, Prefix: "/" + r.Prefix, BackendRoot: p.Root,
-			})
-			for _, v := range res.Values {
-				resp.Header.Add("Set-Cookie", v)
+			if r.CookieHat != "" {
+				res := cookie.RewriteSetCookies(cookies, cookie.SetCookieOptions{
+					Hat: r.CookieHat, Prefix: "/" + r.Prefix, BackendRoot: p.Root,
+				})
+				for _, v := range res.Values {
+					resp.Header.Add("Set-Cookie", v)
+				}
+			} else {
+				for _, v := range bridged {
+					resp.Header.Add("Set-Cookie", v)
+				}
 			}
 			return nil
 		},
@@ -174,9 +228,50 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 		Director: func(req *http.Request) {
 			applyForwardHeaders(req, p)
 			req.URL.Path = target.JoinPath(p.Root, req.URL.Path)
+			// 会话桥接：官方域名 iframe 入口走这里（零重写），但仍需注入仓库会话。
+			if sbCfg.Enabled {
+				sk := sessionKeyFor(req, sbCfg)
+				host := p.Host
+				if h, _, err := net.SplitHostPort(host); err == nil {
+					host = h
+				}
+				if bridged := m.sessionJar.RequestCookieHeader(sk, r.Prefix, host); bridged != "" {
+					existing := req.Header.Get("Cookie")
+					if existing != "" {
+						req.Header.Set("Cookie", existing+"; "+bridged)
+					} else {
+						req.Header.Set("Cookie", bridged)
+					}
+				}
+			}
 			// 不设置 Accept-Encoding：保留原始值，让后端按需 gzip/br，网关零解压透传
 		},
-		Transport:     transport,
+		Transport: transport,
+		// 会话桥接响应侧：只拦 Set-Cookie 存仓库 + 网关域名重下发，不碰 body（零重写不变）。
+		ModifyResponse: func(resp *http.Response) error {
+			if !sbCfg.Enabled {
+				return nil
+			}
+			cookies := resp.Header.Values("Set-Cookie")
+			if len(cookies) == 0 || resp.Request == nil {
+				return nil
+			}
+			resp.Header.Del("Set-Cookie")
+			sk := sessionKeyFor(resp.Request, sbCfg)
+			for _, raw := range cookies {
+				if !m.sessionJar.Put(sk, r.Prefix, raw) {
+					continue
+				}
+				name := cookieNameOf(raw)
+				for _, c := range m.sessionJar.Snapshot(sk, r.Prefix) {
+					if c.Name == name {
+						resp.Header.Add("Set-Cookie", c.SetCookieHeader(sbCfg.DropSecure))
+						break
+					}
+				}
+			}
+			return nil
+		},
 		FlushInterval: -1,
 		BufferPool:    poolBuffer{},
 		ErrorHandler:  m.errorHandler,

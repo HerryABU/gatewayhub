@@ -11,6 +11,7 @@ import (
 	"gatewayhub/internal/accesslog"
 	"gatewayhub/internal/hopguard"
 	"gatewayhub/internal/models"
+	"gatewayhub/internal/sessionjar"
 	"gatewayhub/internal/stats"
 )
 
@@ -31,6 +32,7 @@ type Manager struct {
 	baseDomain string                // 子域名后缀（如 localhost），空则禁用子域名路由
 	self       SelfInfo              // 自身地址信息（自指识别 + 跳数上限）
 	hops       *hopguard.Guard
+	sessionJar *sessionjar.Jar // 网关会话仓库（按 sessionKey+prefix 隔离）
 	mu         sync.RWMutex
 	m          map[string]*Entry
 	multi      []string // 含 "/" 的多级前缀，按长度降序（最长前缀匹配用）
@@ -46,6 +48,7 @@ func NewManager(db *gorm.DB, stats *stats.Writer, baseDomain string, self SelfIn
 		baseDomain: baseDomain,
 		self:       self,
 		hops:       hopguard.New(self.MaxHops),
+		sessionJar: sessionjar.New(sessionjar.Options{}),
 		m:          make(map[string]*Entry),
 	}
 }

@@ -44,10 +44,16 @@ type Route struct {
 	// Passthrough 完全透传：关闭所有改写/注入（shim、前缀、cookie 收紧），响应字节原样。
 	Passthrough bool `gorm:"default:false" json:"passthrough"`
 	// ResponseStrip JSON: {"headers":["X-WAF-UUID"],"cookies":["x-waf-"]}。
-	ResponseStrip string    `gorm:"size:1000;default:''" json:"response_strip"`
+	ResponseStrip string `gorm:"size:1000;default:''" json:"response_strip"`
 	// IframeBridge JSON: {"origin":"https://fanqienovel.com","mode":"auto"}。
 	// 外站透传：用官方域名 iframe 承载页面，hostname 判定天然正确。
-	IframeBridge string    `gorm:"size:1000;default:''" json:"iframe_bridge"`
+	IframeBridge string `gorm:"size:1000;default:''" json:"iframe_bridge"`
+	// SessionBridge JSON: {"enabled":true,"drop_secure":true,"session_key":"default"}。
+	// 网关侧会话仓库：拦截后端 Set-Cookie（含 HttpOnly）保管，请求时注入会话。
+	SessionBridge string `gorm:"size:1000;default:''" json:"session_bridge"`
+	// UpstreamProxy 网关→目标站这一段的上游代理 URL（如 http://127.0.0.1:7890）。
+	// 浏览器与网关都连不通目标站时，经此代理中转。空=直连。
+	UpstreamProxy string    `gorm:"size:500;default:''" json:"upstream_proxy"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }

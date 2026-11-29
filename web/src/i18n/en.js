@@ -127,6 +127,8 @@ export default {
     passthroughHint: 'Full passthrough: disable shim injection, path rewriting and cookie tightening; raw bytes (for strict anti-bot sites)',
     responseStripHint: 'Strip response: JSON object, headers = header names to remove, cookies = cookie name prefixes to remove',
     iframeBridgeHint: 'External-site iframe passthrough: host the page in an iframe on the official domain so hostname checks pass; point official domain DNS/Hosts to the gateway; auto-fallback if X-Frame blocks',
+    sessionBridgeHint: 'Session bridge: gateway stores backend Set-Cookies (incl. HttpOnly) server-side and injects them on requests; use drop_secure=true over http',
+    upstreamProxyHint: 'Upstream proxy between gateway and target; relays when browser or gateway cannot reach target; empty = direct',
   },
   stats: {
     totalPV: 'Total PV',
