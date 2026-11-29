@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -13,6 +14,7 @@ import (
 	"gatewayhub/internal/models"
 	"gatewayhub/internal/sessionjar"
 	"gatewayhub/internal/stats"
+	"gatewayhub/internal/threat"
 )
 
 // SelfInfo 描述网关自身，用于识别「自指」路由并限制链式转发跳数。
@@ -33,6 +35,8 @@ type Manager struct {
 	self       SelfInfo              // 自身地址信息（自指识别 + 跳数上限）
 	hops       *hopguard.Guard
 	sessionJar *sessionjar.Jar // 网关会话仓库（按 sessionKey+prefix 隔离）
+	threats    *threat.Tracker // 上下文攻击判定（按 IP 行为窗口）
+	leakMode   string          // 响应泄露防护：off/log/block
 	mu         sync.RWMutex
 	m          map[string]*Entry
 	multi      []string // 含 "/" 的多级前缀，按长度降序（最长前缀匹配用）
@@ -49,6 +53,8 @@ func NewManager(db *gorm.DB, stats *stats.Writer, baseDomain string, self SelfIn
 		self:       self,
 		hops:       hopguard.New(self.MaxHops),
 		sessionJar: sessionjar.New(sessionjar.Options{}),
+		threats:    threat.NewTracker(time.Minute),
+		leakMode:   "log",
 		m:          make(map[string]*Entry),
 	}
 }
@@ -247,4 +253,12 @@ func (m *Manager) MatchableHost(host string) bool {
 	}
 	e, ok := m.Get(prefix)
 	return ok && e.Route.Status == models.StatusActive
+}
+
+// SetLeakMode 设置响应泄露防护模式（off/log/block），供启动时从配置注入。
+func (m *Manager) SetLeakMode(mode string) {
+	if mode == "" {
+		mode = "log"
+	}
+	m.leakMode = mode
 }

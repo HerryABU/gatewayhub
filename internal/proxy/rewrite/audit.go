@@ -15,6 +15,9 @@ type Audit struct {
 	Kind   string // html / css / js
 	Skip   string // too_large / unsupported_encoding / decode_failed / no_hit
 	Status int
+	// 响应泄露防护命中：Kind 为泄露类型，Action 为 log/block。
+	LeakKind   string
+	LeakAction string
 }
 
 type auditKey struct{}

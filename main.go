@@ -203,6 +203,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("前端资源嵌入失败: %v", err)
 	}
+	// 响应泄露防护模式（off/log/block），默认 log
+	if cfg.Security.LeakGuard != "" {
+		proxyMgr.SetLeakMode(cfg.Security.LeakGuard)
+	}
 	engine := router.Setup(h, sub)
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)

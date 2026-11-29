@@ -86,6 +86,10 @@ type SecurityConfig struct {
 	WAFBodyMax   int  `yaml:"waf_body_max"`  // WAF 请求体扫描上限（字节），超限跳过扫描（默认 512KB）
 	GlobalRPS    int  `yaml:"global_rps"`    // 全局每秒最大请求数（0=不限）
 	TrustProxies bool `yaml:"trust_proxies"` // 是否信任 X-Forwarded-For
+	// LeakGuard 响应泄露防护：off=关闭 / log=仅记录 / block=阻断。
+	// 检测被代理服务误发到公网的内部信息（错误堆栈、内网地址、密钥凭据、调试信息）。
+	// 默认 log，便于先观察再收紧，不会突然打断正常业务。
+	LeakGuard string `yaml:"leak_guard"`
 }
 
 type BackupConfig struct {

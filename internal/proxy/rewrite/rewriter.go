@@ -12,7 +12,10 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+
+	"gatewayhub/internal/leakguard"
 )
 
 // gwPathKey 用于把「网关侧原始请求路径」透传给 ModifyResponse（外链 CSS 相对化需要）。
@@ -57,6 +60,10 @@ type Rewriter struct {
 	cspNonce string
 	// iframeBridge 官方域名 iframe 透传配置（JSON）。
 	iframeBridge string
+	// leakMode 响应泄露防护模式：off/log/block。
+	leakMode string
+	// onLeak 命中回调（把结果带回上层落日志），可为 nil。
+	onLeak func(leakguard.Result)
 }
 
 // New 创建改写器：prefix 为网关对外前缀（如 java-order），root 为后端根路径，host 为后端 host。
@@ -90,6 +97,11 @@ func (rw *Rewriter) SetPassthrough(v bool) { rw.passthrough = v }
 // SetIframeBridge 设置 iframe 透传配置。
 func (rw *Rewriter) SetIframeBridge(m string) { rw.iframeBridge = m }
 
+// SetLeakGuard 设置响应泄露防护模式与命中回调。
+func (rw *Rewriter) SetLeakGuard(mode string, onLeak func(leakguard.Result)) {
+	rw.leakMode, rw.onLeak = mode, onLeak
+}
+
 func (rw *Rewriter) gatewayPath() string {
 	return "/" + rw.prefix
 }
@@ -117,7 +129,7 @@ func (rw *Rewriter) Modify(resp *http.Response) error {
 		defer func() { audit.Status = resp.StatusCode }()
 	}
 	// 注意：必须带上 origin（SDK 回源）与 spoofHost（分层欺骗），否则嵌套链/链首重建会丢开关。
-	rw = &Rewriter{prefix: full, root: rw.root, host: rw.host, origin: rw.origin, wxAppid: rw.wxAppid, oauthRedirectMap: rw.oauthRedirectMap, passthrough: rw.passthrough, stripHeaders: rw.stripHeaders, stripCookies: rw.stripCookies, cspNonce: extractCSPNonce(resp.Header), iframeBridge: rw.iframeBridge}
+	rw = &Rewriter{prefix: full, root: rw.root, host: rw.host, origin: rw.origin, wxAppid: rw.wxAppid, oauthRedirectMap: rw.oauthRedirectMap, passthrough: rw.passthrough, stripHeaders: rw.stripHeaders, stripCookies: rw.stripCookies, cspNonce: extractCSPNonce(resp.Header), iframeBridge: rw.iframeBridge, leakMode: rw.leakMode, onLeak: rw.onLeak}
 
 	// passthrough：路由级完全透传——删除所有改写/注入动作，字节原样回浏览器。
 	// 用于反爬严格、或自身已处理子路径的站点；此时 Still 执行 strip 规则（见函数末尾）。
@@ -173,6 +185,16 @@ func (rw *Rewriter) Modify(resp *http.Response) error {
 	isCSS := mt == "text/css"
 	isJS := mt == "application/javascript" || mt == "text/javascript" ||
 		mt == "application/x-javascript" || mt == "application/ecmascript" || mt == "text/ecmascript"
+
+	// 响应泄露防护：JSON / 纯文本先扫（这些不会被改写，需独立处理）。
+	// 检测的是"后端误把内部信息发给公网"（密钥/堆栈/内网地址/调试页），
+	// 不是内容审查——只匹配高置信安全模式，正常业务内容一律放行。
+	if rw.leakMode != "off" && !isCSS && !isJS &&
+		(strings.Contains(mt, "json") || strings.HasPrefix(mt, "text/")) {
+		if rw.scanLeak(resp) {
+			return nil
+		}
+	}
 	if !isHTML && !isCSS && !isJS {
 		return nil // 二进制 / JSON / 其他：直接透传
 	}
@@ -308,4 +330,52 @@ func isWAFChallenge(resp *http.Response) bool {
 		}
 	}
 	return false
+}
+
+// scanLeak 扫描响应体是否泄露内部信息；mode=block 时替换为安全提示页。
+// 返回 true 表示已阻断（调用方应直接 return，不再改写）。
+func (rw *Rewriter) scanLeak(resp *http.Response) bool {
+	if _, ok := encodingOf(resp.Header.Get("Content-Encoding")); !ok {
+		return false // 未知编码：不解压，跳过（宁漏不误）
+	}
+	decoded, raw, enc, err := readBody(resp)
+	if err != nil {
+		if !errors.Is(err, ErrBodyTooLarge) && len(raw) > 0 {
+			resp.Body = io.NopCloser(bytes.NewReader(raw))
+		}
+		return false
+	}
+	res := leakguard.Scan(decoded, resp.Header.Get("Content-Type"))
+	if !res.Hit {
+		// 未命中：还原【原始字节】（保留 Content-Encoding），交给后续正常处理。
+		resp.Body = io.NopCloser(bytes.NewReader(raw))
+		return false
+	}
+	if rw.onLeak != nil {
+		rw.onLeak(res)
+	}
+	// 写入审计载体，供上层落日志（serve 里读）。
+	if a := AuditOf(resp.Request); a != nil {
+		a.LeakKind = string(res.Worst)
+		if rw.leakMode == "block" {
+			a.LeakAction = "block"
+		} else {
+			a.LeakAction = "log"
+		}
+	}
+	if rw.leakMode != "block" {
+		resp.Body = io.NopCloser(bytes.NewReader(raw))
+		return false
+	}
+	// 阻断：替换为不含任何内部信息的安全页，并清掉可能带敏感内容的头。
+	page := leakguard.BlockPage(res.Worst)
+	resp.StatusCode = http.StatusForbidden
+	resp.Status = "403 Forbidden"
+	resp.Header.Del("Content-Encoding")
+	resp.Header.Set("Content-Type", "text/html; charset=utf-8")
+	resp.Header.Set("Content-Length", strconv.Itoa(len(page)))
+	resp.ContentLength = int64(len(page))
+	resp.Body = io.NopCloser(bytes.NewReader(page))
+	_ = enc
+	return true
 }

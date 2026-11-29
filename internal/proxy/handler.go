@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -17,6 +18,7 @@ import (
 	"gatewayhub/internal/hopguard"
 	"gatewayhub/internal/models"
 	"gatewayhub/internal/proxy/rewrite"
+	"gatewayhub/internal/ua"
 )
 
 // errorHandler 统一的后端错误响应（502/504）
@@ -123,7 +125,13 @@ func (m *Manager) serve(c *gin.Context, entry *Entry, p *httputil.ReverseProxy, 
 	}
 
 	elapsed := time.Since(start).Milliseconds()
-	m.stats.Enqueue(models.AccessLog{
+	// 上下文攻击判定：结合路径/查询/UA/方法 + 该 IP 的历史行为，多信号加权。
+	// 放在转发之后判，因为要用到响应状态码（高频失败是重要信号）。
+	verdict := m.threats.Judge(clientIP, req.Method, path, req.URL.RawQuery, req.UserAgent(), sw.status)
+	// 客户端指纹：谁用什么系统/浏览器访问。
+	client := ua.Parse(req.UserAgent())
+
+	logEntry := models.AccessLog{
 		RoutePrefix:  prefix,
 		RequestPath:  path,
 		Method:       req.Method,
@@ -131,7 +139,25 @@ func (m *Manager) serve(c *gin.Context, entry *Entry, p *httputil.ReverseProxy, 
 		ClientIP:     clientIP,
 		UserAgent:    req.UserAgent(),
 		ResponseTime: int(elapsed),
-	})
+		BytesOut:     sw.bytes,
+		OS:           client.OS,
+		OSVer:        client.OSVer,
+		Browser:      client.Browser,
+		BrVer:        client.BrVer,
+		Device:       client.Device,
+		ThreatLevel:  string(verdict.Level),
+		ThreatType:   verdict.Type,
+		ThreatScore:  verdict.Score,
+		BytesIn:      req.ContentLength,
+		LeakKind:     rewriteAudit.LeakKind,
+		LeakAction:   rewriteAudit.LeakAction,
+	}
+	if len(verdict.Signals) > 0 {
+		if b, err := json.Marshal(verdict.Signals); err == nil {
+			logEntry.ThreatSignals = string(b)
+		}
+	}
+	m.stats.Enqueue(logEntry)
 
 	m.logAccess(req, prefix, kind, sw.status, sw.bytes, elapsed, clientIP, body)
 	m.logRewrite(req, prefix, kind, rewriteAudit)

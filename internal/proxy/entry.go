@@ -127,6 +127,10 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 	}
 	// 会话桥接：网关侧保管后端 Set-Cookie（含 HttpOnly），请求时注入会话。
 	sbCfg := parseSessionBridge(r.SessionBridge)
+	// 响应泄露防护：检测后端误发的内部信息（密钥/堆栈/内网地址/调试页）。
+	if m.leakMode != "" && m.leakMode != "off" {
+		rw.SetLeakGuard(m.leakMode, nil)
+	}
 	// 通用删除规则：解析 {"headers":[...],"cookies":[...]}。
 	if r.ResponseStrip != "" {
 		var strip struct {

@@ -62,19 +62,37 @@ type Route struct {
 
 // AccessLog 访问日志表
 type AccessLog struct {
-	ID           uint64    `gorm:"primaryKey" json:"id"`
-	RoutePrefix  string    `gorm:"size:30;not null;index:idx_logs_route_created" json:"route_prefix"`
-	RequestPath  string    `gorm:"size:500" json:"request_path"`
-	Method       string    `gorm:"size:10" json:"method"`
-	StatusCode   int       `gorm:"index" json:"status_code"`
-	ClientIP     string    `gorm:"size:45;index" json:"client_ip"`
-	UserAgent    string    `gorm:"size:500" json:"user_agent"`
-	ResponseTime int       `json:"response_time"`
-	Country      string    `gorm:"size:64;index" json:"country"`
-	CountryCode  string    `gorm:"size:8;index" json:"country_code"`
-	Province     string    `gorm:"size:64;index" json:"province"`
-	City         string    `gorm:"size:64;index" json:"city"`
-	CreatedAt    time.Time `gorm:"index:idx_logs_route_created;index:idx_logs_created" json:"created_at"`
+	ID           uint64 `gorm:"primaryKey" json:"id"`
+	RoutePrefix  string `gorm:"size:30;not null;index:idx_logs_route_created" json:"route_prefix"`
+	RequestPath  string `gorm:"size:500" json:"request_path"`
+	Method       string `gorm:"size:10" json:"method"`
+	StatusCode   int    `gorm:"index" json:"status_code"`
+	ClientIP     string `gorm:"size:45;index" json:"client_ip"`
+	UserAgent    string `gorm:"size:500" json:"user_agent"`
+	ResponseTime int    `json:"response_time"`
+	Country      string `gorm:"size:64;index" json:"country"`
+	CountryCode  string `gorm:"size:8;index" json:"country_code"`
+	Province     string `gorm:"size:64;index" json:"province"`
+	City         string `gorm:"size:64;index" json:"city"`
+	// 流量：请求/响应字节数（含响应体，用于流量统计与异常识别）
+	BytesIn  int64 `json:"bytes_in"`
+	BytesOut int64 `json:"bytes_out"`
+	// 客户端指纹（由 UA 解析，供「谁用什么系统/浏览器访问」）
+	OS      string `gorm:"size:32;index" json:"os"`
+	OSVer   string `gorm:"size:16" json:"os_ver"`
+	Browser string `gorm:"size:32;index" json:"browser"`
+	BrVer   string `gorm:"size:16" json:"br_ver"`
+	Device  string `gorm:"size:16;index" json:"device"`
+	// 威胁判定（上下文行为）
+	ThreatLevel string `gorm:"size:16;index" json:"threat_level"` // ""/可疑/攻击
+	ThreatType  string `gorm:"size:32" json:"threat_type"`
+	ThreatScore int    `json:"threat_score"`
+	// 命中规则说明（JSON 数组，脱敏后）
+	ThreatSignals string `gorm:"size:1000" json:"threat_signals"`
+	// 泄露防护：命中类型 / 处置动作
+	LeakKind   string    `gorm:"size:32" json:"leak_kind"`
+	LeakAction string    `gorm:"size:16" json:"leak_action"`
+	CreatedAt  time.Time `gorm:"index:idx_logs_route_created;index:idx_logs_created" json:"created_at"`
 }
 
 // Setting 系统设置（key-value）

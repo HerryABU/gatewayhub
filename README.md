@@ -5,7 +5,7 @@
 
 轻量级、带管理界面、支持动态配置的统一接入网关。所有后端服务通过**一个端口**对外暴露，路径格式 `/{转发名}/...`，路由规则可实时增删改、无需重启。
 
-> 开源协议：GNU AGPL-3.0 · 后端 Go 1.21+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.7.26**
+> 开源协议：GNU AGPL-3.0 · 后端 Go 1.21+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.7.27**
 
 ---
 
@@ -43,6 +43,9 @@
 - **WAF 探针 JS 百分百透传**：国内站点（起点实测）对可疑客户端返回 `202 + X-WAF-UUID + probe.js` 反爬挑战页。网关智能识别后**只补探针资源路径前缀、不注入 shim、不改任何脚本字节**，浏览器原样执行探针即可通过挑战，页面正常渲染。实测 `/qidian/`：202 挑战 → probe.js 200 → 挑战通过 → 首页正常显示。
 - **会话桥接 Cookie Jar**（路由字段 `session_bridge`，JSON `{"enabled":true,"drop_secure":true,"session_key":""}`）：网关在**服务端**拦截后端 Set-Cookie（含 HttpOnly/Secure/SameSite，JS 读不到但服务端可见），按 session key 隔离保管；请求下游时注入会话，重下发浏览器时删 Domain（避免域不匹配被拒）、http 场景可去 Secure、保留 HttpOnly。SDK 走原站 / iframe 官方域名入口（路径+子域名双模式）均生效——这是"cookie 夺走放网关"的通用实现，HttpOnly 走同一服务端通道、无需 JS 分流。
 - **自动探测（默认开启，字段无需人工填）**：创建路由时主动抓取目标站 HTML + JS，自动推导：微信**生产 AppID**（从环境判定 `case Production: return Cw` 精确提取，绝不误取 Staging 测试值）、OAuth staging→生产域名映射、Cookie 帽子（主机名首段）、丢弃外来 Cookie、SDK 回原站、WAF 删除规则、HttpOnly 会话桥接、自签证书跳过。只填空缺字段，手动值优先；探测失败不阻塞创建。路由字段 `auto_config` 可关。管理台把高级项收进折叠区，微信 AppID 改为只读展示——实测只填 name/prefix/target，上述 7 项全部自动填好。
+  - **访问画像**：每条日志记录客户端操作系统/版本、浏览器/版本、设备类型（桌面/手机/平板/爬虫/脚本）、请求与响应字节数。微信内置浏览器优先于 Chrome/Safari 判定（其 UA 两者都含）。
+- **上下文攻击判定**（`internal/threat`）：多信号加权，不做单条规则即判。信号源：高置信扫描路径（`/.env` `/.git` `wp-admin` `actuator` 等）、注入/穿越标记、自动化 UA、非常规方法，以及**该 IP 的跨请求行为**（窗口内 4xx≥20、扫描路径≥3 次）。≥60 判「攻击」（并归类扫描探测/路径穿越/注入尝试/爆破枚举），≥30 判「可疑」。正常访问零误报已单测验证。
+- **响应泄露防护**（`internal/leakguard`，配置 `security.leak_guard`: `off`/`log`/`block`，默认 `log`）：检测被代理服务误发到公网的**内部信息**——错误堆栈（panic/Traceback/SQL 报错）、内网地址（10./172.16-31./192.168./localhost:端口）、密钥凭据（AK/私钥块/带密码连接串/JWT）、调试页（Werkzeug Debugger/DEBUG=True/Actuator heapdump）。`block` 模式直接 403 换成不含原文的安全页，日志脱敏后留痕。这是防意外数据暴露，不做内容审查，只匹配高置信安全模式。
   - **内外网自动分流**：先判断目标是公网外站还是本机/集群内网（`127.0.0.1`/`localhost`/私网段/`*.local`/`*.internal`）。外站才跑全套探测（iframe/OAuth/WAF/会话桥接）；内网反代只给安全的 cookie 帽子，其余外站能力一律不启用——强加反而破坏内网服务。用户操作完全一致：只填 name/prefix/target，策略由软件自动选。
 - **上游代理中转**（路由字段 `upstream_proxy`）：网关→目标站这一段可经代理（http/https CONNECT），用于浏览器/网关连不通目标站时中转；留空直连，且刻意不读环境代理避免改变既有出口行为。
   - 会话隔离：`session_key` 非空即固定 key（单用户）；留空可用 `X-Gateway-Session` 请求头派生，架构预留按用户隔离，避免 A 拿到 B 的会话。Jar 带 TTL 过期清理。
