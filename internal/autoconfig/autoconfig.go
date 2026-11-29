@@ -8,6 +8,7 @@ package autoconfig
 import (
 	"crypto/tls"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -39,6 +40,17 @@ var (
 // Probe 探测目标站 URL，返回自动配置建议。
 func Probe(targetURL string) Suggested {
 	var s Suggested
+	host := hostOf(targetURL)
+	// 内外网自动分流：本机/集群内反代不做外站专用探测（iframe/OAuth/WAF/会话桥接）。
+	// 只给一个安全的 cookie 帽子，其余留空 = 极简透明反代。
+	if !isExternalTarget(host) {
+		if host != "" {
+			s.CookieHat = cookieHatFor(strings.Split(host, ":")[0])
+			s.DropForeign = false // 内网服务常依赖外部注入的 cookie，不默认丢弃
+		}
+		s.Probed = true
+		return s
+	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// 第一轮：严格证书探测
 	resp, strictErr := fetch(client, targetURL, false)
@@ -289,4 +301,34 @@ func isWAFChallenge(status int, body string) bool {
 		return true
 	}
 	return strings.Contains(body, "probe.js") && strings.Contains(body, "<body></body>")
+}
+
+// isExternalTarget 判断目标站是否为「外部公网站点」。
+// 本机/集群内反代（localhost、私网 IP、*.local/.lan/.internal）用不上 iframe、
+// OAuth 域名修正、WAF 绕过、会话桥接这些外站专用能力——强加反而可能破坏内网服务。
+// 用户操作完全一致（只填 name/prefix/target），由这里自动分流策略。
+func isExternalTarget(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" {
+		return false
+	}
+	// 去端口
+	if i := strings.LastIndex(h, ":"); i > 0 && !strings.Contains(h, "[") {
+		h = h[:i]
+	}
+	h = strings.Trim(h, "[]")
+	if h == "localhost" || h == "127.0.0.1" || h == "0.0.0.0" || h == "::1" {
+		return false
+	}
+	if strings.HasSuffix(h, ".internal") || strings.HasSuffix(h, ".local") ||
+		strings.HasSuffix(h, ".lan") || strings.HasSuffix(h, ".localhost") {
+		return false
+	}
+	ip := net.ParseIP(h)
+	if ip != nil {
+		// 私网 / 回环 / 链路本地 = 内网；公网 IP = 外站
+		return !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
+	}
+	// 域名：含点且非内网后缀 = 公网域名
+	return strings.Contains(h, ".")
 }

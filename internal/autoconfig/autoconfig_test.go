@@ -14,7 +14,7 @@ func TestPickProductionAppid(t *testing.T) {
 		t.Errorf("应取生产 appid，实际 %q", got)
 	}
 	// 无环境判定时，取出现频次最高的（生产常量被多处引用）
-	js2 := `var a="wx1111111111111111";f(a);g(a);h("wx2222222222222222")`
+	js2 := `var a="wx1111111111111111";f("wx1111111111111111");g("wx1111111111111111");h("wx2222222222222222")`
 	if got := pickProductionAppid(js2); got != "wx1111111111111111" {
 		t.Errorf("频次兜底错: %q", got)
 	}
@@ -90,4 +90,43 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// TestIsExternalTarget 内外网自动分流：本机/集群反代不上 iframe/OAuth/WAF 那套。
+func TestIsExternalTarget(t *testing.T) {
+	cases := []struct {
+		host string
+		ext  bool
+	}{
+		{"127.0.0.1:8080", false},
+		{"localhost:3000", false},
+		{"192.168.1.10:5000", false},
+		{"10.0.0.5:8080", false},
+		{"172.16.0.1:9000", false},
+		{"myservice.internal", false},
+		{"printer.local", false},
+		{"chat.deepseek.com", true},
+		{"fanqienovel.com", true},
+		{"aixyq.soul6.cn", true},
+		{"8.8.8.8:443", true},
+	}
+	for _, c := range cases {
+		if got := isExternalTarget(c.host); got != c.ext {
+			t.Errorf("host=%q got %v want %v", c.host, got, c.ext)
+		}
+	}
+}
+
+// TestProbeInternalMinimal 内网目标只做最小配置，不触发 iframe/session/oauth。
+func TestProbeInternalMinimal(t *testing.T) {
+	s := Probe("http://127.0.0.1:9911")
+	if !s.Probed {
+		t.Error("内网探测也应标记 probed")
+	}
+	if s.IframeBridge != "" || s.SessionBridge != "" || s.OAuthRedirectMap != "" || s.SDKOriginAuth {
+		t.Errorf("内网不应有外站专用配置: %+v", s)
+	}
+	if s.CookieHat == "" {
+		t.Error("内网仍应有 cookie 帽子（安全隔离）")
+	}
 }

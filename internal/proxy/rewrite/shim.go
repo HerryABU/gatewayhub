@@ -47,7 +47,13 @@ const prefixShimTemplate = `(function(){
   // 若 iframe 被 X-Frame-Options/CSP 拒绝（onload 不触发且被拦截），超时回退原页。
   if(IFRAME_BRIDGE&&IFRAME_BRIDGE.origin&&window===window.top&&location.hostname!==IFRAME_BRIDGE.host){
     try{
-      var ib=IFRAME_BRIDGE, src=ib.origin+location.pathname+location.search;
+      var ib=IFRAME_BRIDGE;
+      // 剥掉网关前缀：location.pathname 含 /prefix，但 iframe 走官方域名
+      // （MatchTargetHost 零重写入口），路径必须是后端根路径，否则 404。
+      var ip=location.pathname;
+      if(ip.indexOf(P+"/")===0)ip=ip.slice(P.length);
+      else if(ip===P)ip="/";
+      var src=ib.origin+(ip||"/")+location.search;
       var f=document.createElement("iframe");
       f.src=src; f.style.cssText="position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483647;background:#fff";
       f.setAttribute("data-gateway-iframe-bridge","1");
