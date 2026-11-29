@@ -64,3 +64,30 @@ func TestHostAndHat(t *testing.T) {
 		t.Errorf("cookieHatFor: %q", hat)
 	}
 }
+
+// TestIsWAFChallenge 探测被 WAF 挡成挑战页时，必须识别出来（触发保守 iframe），
+// 否则会把挑战页当真实页面 → "判定不需要 iframe" → 站点白屏。
+func TestIsWAFChallenge(t *testing.T) {
+	cases := []struct {
+		status int
+		body   string
+		want   bool
+	}{
+		{202, `<body></body><script src="/probe.js"></script>`, true},
+		{200, `<body></body><script src="/probe.js"></script>`, true},
+		{200, `<html><div id="app">正常页面</div></html>`, false},
+		{301, `<body></body>`, false},
+	}
+	for _, c := range cases {
+		if got := isWAFChallenge(c.status, c.body); got != c.want {
+			t.Errorf("status=%d body=%q got %v want %v", c.status, c.body[:min(20, len(c.body))], got, c.want)
+		}
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

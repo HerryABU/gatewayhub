@@ -100,11 +100,19 @@ func Probe(targetURL string) Suggested {
 	// staging → production 域名映射：chat-dev.deepseek.com → chat.deepseek.com
 	s.OAuthRedirectMap = detectStagingMap(allJS)
 
-	// SSR 站点（有 #app/#root 容器 + hydrate 特征）→ 自动 iframe 透传，
-	// 用官方域名承载规避 hostname 判定（番茄/起点类）。
-	if isSSRHostnameSensitive(text) {
+	// 自动 iframe 透传的两种触发（任一命中）：
+	//  1) SSR + hydrate 特征 → hostname 判定敏感（番茄类），用官方域名承载。
+	//  2) 探测请求被 WAF 挡成 202 挑战页（probe.js）→ 说明该站对非浏览器环境敏感，
+	//     服务端探测看不到真实页面，无法判定；保守开启 iframe，让浏览器在官方
+	//     域名下自己执行探针过挑战（起点实测：curl/Go 拿到 202，浏览器正常）。
+	// 这是"智能"的关键：识别到自己被挡，就交给浏览器，而不是误判为"不需要 iframe"。
+	if isSSRHostnameSensitive(text) || isWAFChallenge(resp.StatusCode, text) {
 		if host := hostOf(targetURL); host != "" {
-			s.IframeBridge = `{"origin":"https://` + host + `"}`
+			scheme := "https"
+			if strings.HasPrefix(targetURL, "http://") {
+				scheme = "http"
+			}
+			s.IframeBridge = `{"origin":"` + scheme + `://` + host + `"}`
 		}
 	}
 
@@ -271,4 +279,14 @@ func fetchText(client *http.Client, url string, skipTLS bool) string {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxProbeBytes))
 	return string(b)
+}
+
+// isWAFChallenge 判断探测响应是不是 WAF 反爬挑战页（而非真实业务页面）。
+// 起点实测：curl/Go 请求返回 202 + <body></body> + <script src="/C2WF946J0/probe.js">。
+// 探测拿到这种页面说明站点对非浏览器环境敏感——应交给浏览器在官方域名下过挑战。
+func isWAFChallenge(status int, body string) bool {
+	if status == 202 {
+		return true
+	}
+	return strings.Contains(body, "probe.js") && strings.Contains(body, "<body></body>")
 }
