@@ -28,6 +28,9 @@ type Suggested struct {
 	DropForeign      bool   `json:"drop_foreign"`
 	// Probed 标记探测是否成功连到目标站，供管理台显示。
 	Probed bool `json:"probed"`
+	// Blocked 标记探测请求被 WAF 反爬挑战页拦下（拿不到真实页面）。
+	// 这是重要诊断信息：说明该站对非浏览器环境敏感，反代后可能出现挑战/白屏。
+	Blocked bool `json:"blocked"`
 }
 
 var (
@@ -88,6 +91,9 @@ func Probe(targetURL string) Suggested {
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	text := string(body)
+	// 标注"被 WAF 挑战页拦下"：此时探测拿不到真实页面，后续推导（appid/映射）
+	// 会不准。明确记下来供管理台提示，比静默给出半套配置诚实。
+	s.Blocked = isWAFChallenge(resp.StatusCode, text)
 
 	// JS 引用提取：扫 HTML 里的 script src，逐个抓 JS 分析 appid / staging 域名
 	jsURLs := jsSrcRe.FindAllStringSubmatch(text, -1)
@@ -112,21 +118,15 @@ func Probe(targetURL string) Suggested {
 	// staging → production 域名映射：chat-dev.deepseek.com → chat.deepseek.com
 	s.OAuthRedirectMap = detectStagingMap(allJS)
 
-	// 自动 iframe 透传的两种触发（任一命中）：
-	//  1) SSR + hydrate 特征 → hostname 判定敏感（番茄类），用官方域名承载。
-	//  2) 探测请求被 WAF 挡成 202 挑战页（probe.js）→ 说明该站对非浏览器环境敏感，
-	//     服务端探测看不到真实页面，无法判定；保守开启 iframe，让浏览器在官方
-	//     域名下自己执行探针过挑战（起点实测：curl/Go 拿到 202，浏览器正常）。
-	// 这是"智能"的关键：识别到自己被挡，就交给浏览器，而不是误判为"不需要 iframe"。
-	if isSSRHostnameSensitive(text) || isWAFChallenge(resp.StatusCode, text) {
-		if host := hostOf(targetURL); host != "" {
-			scheme := "https"
-			if strings.HasPrefix(targetURL, "http://") {
-				scheme = "http"
-			}
-			s.IframeBridge = `{"origin":"` + scheme + `://` + host + `"}`
-		}
-	}
+	// 不再自动生成 iframe 透传配置。
+	//
+	// 原因（实测）：iframe 的 src 必须指向能访问的地址，而要让它有意义就必须用
+	// 官方域名（否则 iframe 内 hostname 不变，等于没加）。但：
+	//   - https://官方域名 → 浏览器需 TLS，网关无该域名证书 → chrome-error
+	//   - http://官方域名:端口 → HSTS / CSP upgrade-insecure-requests 强制升 https
+	// 两种都失败，自动生成只会得到一个白屏死链，属于"看着配好了实际不可用"。
+	// 只有目标域名由用户自己持有并配了有效证书时 iframe 才成立，那属于手动场景，
+	// 保留 Route.iframe_bridge 字段供高级用户显式开启。
 
 	// 默认 Cookie 帽子与丢弃外来 cookie（安全隔离，几乎总是对的）
 	if host := hostOf(targetURL); host != "" {

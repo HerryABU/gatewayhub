@@ -40,7 +40,8 @@ func TestDetectStagingMap(t *testing.T) {
 	}
 }
 
-// TestIsSSRHostnameSensitive SSR + hydrate 特征才触发 iframe 透传，普通 SSR 不误伤。
+// TestIsSSRHostnameSensitive 该判定仍保留为识别工具（管理台诊断用），
+// 但**不再**用于自动生成 iframe——iframe 需要官方域名+有效证书，自动开只会造死链。
 func TestIsSSRHostnameSensitive(t *testing.T) {
 	ssr := `<body><div id="app"><script>ReactDOM.hydrate(...)</script></div></body>`
 	if !isSSRHostnameSensitive(ssr) {
@@ -48,7 +49,22 @@ func TestIsSSRHostnameSensitive(t *testing.T) {
 	}
 	plain := `<body><div id="app">static content</div></body>`
 	if isSSRHostnameSensitive(plain) {
-		t.Error("纯静态 SSR 不应触发 iframe 透传")
+		t.Error("纯静态 SSR 不应命中")
+	}
+}
+
+// TestNoAutoIframe 自动探测绝不能生成 iframe_bridge：
+// 没有该域名的有效证书时，iframe 必然 chrome-error（实测），
+// 自动生成等于交付一个白屏死链。
+func TestNoAutoIframe(t *testing.T) {
+	for _, u := range []string{
+		"https://fanqienovel.com/",
+		"https://www.qidian.com/",
+		"https://chat.deepseek.com/sign_in",
+	} {
+		if s := Probe(u); s.IframeBridge != "" {
+			t.Errorf("%s 不应自动生成 iframe_bridge，实际 %q", u, s.IframeBridge)
+		}
 	}
 }
 
