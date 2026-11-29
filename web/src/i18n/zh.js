@@ -129,6 +129,11 @@ export default {
     iframeBridgeHint: '外站 iframe 透传：用官方域名 iframe 承载页面，hostname 判定天然正确；需把官方域名 DNS/Hosts 指向网关，被 X-Frame 拒绝时自动回退',
     sessionBridgeHint: '会话桥接：网关服务端保管后端 Set-Cookie（含 HttpOnly），请求时注入会话；http 环境建议 drop_secure=true',
     upstreamProxyHint: '网关到目标站之间的上游代理；浏览器或网关连不通目标站时经此中转，留空直连',
+    autoConfig: '自动配置',
+    autoConfigHint: '默认开启：创建路由时网关自动探测目标站，推导微信 AppID、OAuth 域名、Cookie 帽子、WAF 规则、会话桥接等，无需人工填写。关闭后全部由下方高级项手动指定。',
+    advancedTitle: '高级覆盖（自动探测已填好，通常无需改动）',
+    advancedHint: '以下均为自动探测结果，手动改动会覆盖自动值。',
+    autoPending: '待探测（保存时自动获取）',
   },
   stats: {
     totalPV: '总 PV',

@@ -5,7 +5,7 @@
 
 轻量级、带管理界面、支持动态配置的统一接入网关。所有后端服务通过**一个端口**对外暴露，路径格式 `/{转发名}/...`，路由规则可实时增删改、无需重启。
 
-> 开源协议：GNU AGPL-3.0 · 后端 Go 1.21+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.7.22**
+> 开源协议：GNU AGPL-3.0 · 后端 Go 1.21+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.7.23**
 
 ---
 
@@ -42,6 +42,7 @@
 - 访客态看不到后端地址列（仅管理员可见）；「全部服务」表格（含已停用路由）仅管理员可见
 - **WAF 探针 JS 百分百透传**：国内站点（起点实测）对可疑客户端返回 `202 + X-WAF-UUID + probe.js` 反爬挑战页。网关智能识别后**只补探针资源路径前缀、不注入 shim、不改任何脚本字节**，浏览器原样执行探针即可通过挑战，页面正常渲染。实测 `/qidian/`：202 挑战 → probe.js 200 → 挑战通过 → 首页正常显示。
 - **会话桥接 Cookie Jar**（路由字段 `session_bridge`，JSON `{"enabled":true,"drop_secure":true,"session_key":""}`）：网关在**服务端**拦截后端 Set-Cookie（含 HttpOnly/Secure/SameSite，JS 读不到但服务端可见），按 session key 隔离保管；请求下游时注入会话，重下发浏览器时删 Domain（避免域不匹配被拒）、http 场景可去 Secure、保留 HttpOnly。SDK 走原站 / iframe 官方域名入口（路径+子域名双模式）均生效——这是"cookie 夺走放网关"的通用实现，HttpOnly 走同一服务端通道、无需 JS 分流。
+- **自动探测（默认开启，字段无需人工填）**：创建路由时主动抓取目标站 HTML + JS，自动推导：微信**生产 AppID**（从环境判定 `case Production: return Cw` 精确提取，绝不误取 Staging 测试值）、OAuth staging→生产域名映射、Cookie 帽子（主机名首段）、丢弃外来 Cookie、SDK 回原站、WAF 删除规则、HttpOnly 会话桥接、自签证书跳过。只填空缺字段，手动值优先；探测失败不阻塞创建。路由字段 `auto_config` 可关。管理台把高级项收进折叠区，微信 AppID 改为只读展示——实测只填 name/prefix/target，上述 7 项全部自动填好。
 - **上游代理中转**（路由字段 `upstream_proxy`）：网关→目标站这一段可经代理（http/https CONNECT），用于浏览器/网关连不通目标站时中转；留空直连，且刻意不读环境代理避免改变既有出口行为。
   - 会话隔离：`session_key` 非空即固定 key（单用户）；留空可用 `X-Gateway-Session` 请求头派生，架构预留按用户隔离，避免 A 拿到 B 的会话。Jar 带 TTL 过期清理。
 - **严格 CSP（nonce）兼容**：上游带 `script-src 'nonce-xxx' 'strict-dynamic'` 时（字节/番茄等），网关注入的 shim 会自动复用上游 CSP 的 nonce，否则内联脚本被浏览器拒绝执行 → 请求 hook 全失效。

@@ -53,9 +53,11 @@ type Route struct {
 	SessionBridge string `gorm:"size:1000;default:''" json:"session_bridge"`
 	// UpstreamProxy 网关→目标站这一段的上游代理 URL（如 http://127.0.0.1:7890）。
 	// 浏览器与网关都连不通目标站时，经此代理中转。空=直连。
-	UpstreamProxy string    `gorm:"size:500;default:''" json:"upstream_proxy"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	UpstreamProxy string `gorm:"size:500;default:''" json:"upstream_proxy"`
+	// AutoConfig 关闭自动探测（默认开启）。手动填的值永远优先，探测只填空缺。
+	AutoConfig bool      `gorm:"default:true" json:"auto_config"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // AccessLog 访问日志表

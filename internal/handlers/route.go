@@ -7,10 +7,50 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"gatewayhub/internal/autoconfig"
 	"gatewayhub/internal/health"
 	"gatewayhub/internal/models"
 	"gatewayhub/internal/target"
 )
+
+// applyAutoConfig 用探测结果填空缺字段：用户手动填的值永远优先。
+// 这样"wxkey 不用填"成立——留空时自动从目标站提取生产 appid 等。
+func applyAutoConfig(r *models.Route, enabled bool) {
+	if !enabled {
+		return
+	}
+	s := autoconfig.Probe(r.Target)
+	if !s.Probed {
+		return
+	}
+	if r.WXAppid == "" {
+		r.WXAppid = s.WXAppid
+	}
+	if r.OAuthRedirectMap == "" {
+		r.OAuthRedirectMap = s.OAuthRedirectMap
+	}
+	if !r.SDKOriginAuth && s.SDKOriginAuth {
+		r.SDKOriginAuth = true
+	}
+	if !r.TLSSkipVerify && s.TLSSkipVerify {
+		r.TLSSkipVerify = true
+	}
+	if r.ResponseStrip == "" {
+		r.ResponseStrip = s.ResponseStrip
+	}
+	if r.SessionBridge == "" {
+		r.SessionBridge = s.SessionBridge
+	}
+	if r.IframeBridge == "" {
+		r.IframeBridge = s.IframeBridge
+	}
+	if r.CookieHat == "" {
+		r.CookieHat = s.CookieHat
+	}
+	if !r.DropForeign && s.DropForeign {
+		r.DropForeign = true
+	}
+}
 
 var prefixRe = regexp.MustCompile(`^[a-z][a-z0-9\-]*(\/[a-z][a-z0-9\-]*)*$`)
 
@@ -39,6 +79,7 @@ type routeReq struct {
 	IframeBridge     string `json:"iframe_bridge"`
 	SessionBridge    string `json:"session_bridge"`
 	UpstreamProxy    string `json:"upstream_proxy"`
+	AutoConfig       *bool  `json:"auto_config"` // nil/true=自动探测；false=纯手动
 }
 
 // validatePrefix 校验转发名（支持多级前缀，如 "v2/beta"，每段以小写字母开头）
@@ -137,6 +178,7 @@ func (h *Handler) CreateRoute(c *gin.Context) {
 		IframeBridge     string `json:"iframe_bridge"`
 		SessionBridge    string `json:"session_bridge"`
 		UpstreamProxy    string `json:"upstream_proxy"`
+		AutoConfig       *bool  `json:"auto_config"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.fail(c, 1001, "参数校验失败")
@@ -207,7 +249,11 @@ func (h *Handler) CreateRoute(c *gin.Context) {
 		IframeBridge:     strings.TrimSpace(req.IframeBridge),
 		SessionBridge:    strings.TrimSpace(req.SessionBridge),
 		UpstreamProxy:    strings.TrimSpace(req.UpstreamProxy),
+		AutoConfig:       req.AutoConfig == nil || *req.AutoConfig,
 	}
+	// 自动探测：填空缺字段（wxappid/oauth 映射/WAF 头/cookie 帽子等），
+	// 手动填过的值优先。探测失败不阻塞创建。
+	applyAutoConfig(&route, route.AutoConfig)
 	if err := h.DB.Create(&route).Error; err != nil {
 		h.fail(c, 2001, "创建失败")
 		return
@@ -284,6 +330,11 @@ func (h *Handler) UpdateRoute(c *gin.Context) {
 	route.IframeBridge = strings.TrimSpace(req.IframeBridge)
 	route.SessionBridge = strings.TrimSpace(req.SessionBridge)
 	route.UpstreamProxy = strings.TrimSpace(req.UpstreamProxy)
+	if req.AutoConfig != nil {
+		route.AutoConfig = *req.AutoConfig
+	}
+	// 目标站变了或字段仍空时重探；手动值优先。
+	applyAutoConfig(&route, route.AutoConfig)
 	if err := h.DB.Save(&route).Error; err != nil {
 		h.fail(c, 2001, "更新失败")
 		return

@@ -129,6 +129,11 @@ export default {
     iframeBridgeHint: 'External-site iframe passthrough: host the page in an iframe on the official domain so hostname checks pass; point official domain DNS/Hosts to the gateway; auto-fallback if X-Frame blocks',
     sessionBridgeHint: 'Session bridge: gateway stores backend Set-Cookies (incl. HttpOnly) server-side and injects them on requests; use drop_secure=true over http',
     upstreamProxyHint: 'Upstream proxy between gateway and target; relays when browser or gateway cannot reach target; empty = direct',
+    autoConfig: 'Auto config',
+    autoConfigHint: 'On by default: the gateway probes the target on save and derives WeChat AppID, OAuth hosts, cookie hat, WAF rules and session bridge automatically. Turn off to set everything manually below.',
+    advancedTitle: 'Advanced overrides (auto-detected, usually untouched)',
+    advancedHint: 'Values below are auto-detected; manual edits override them.',
+    autoPending: 'Pending (detected on save)',
   },
   stats: {
     totalPV: 'Total PV',

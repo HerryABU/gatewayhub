@@ -65,9 +65,16 @@
             :placeholder="t('route.descriptionHint')"
           />
         </el-form-item>
+        <el-form-item :label="t('route.autoConfig')">
+          <el-switch v-model="form.auto_config" />
+          <div class="gh-dim">{{ t('route.autoConfigHint') }}</div>
+        </el-form-item>
+        <el-collapse class="gh-auto-collapse">
+          <el-collapse-item :title="t('route.advancedTitle')" name="advanced">
+          <div class="gh-dim gh-auto-note">{{ t('route.advancedHint') }}</div>
         <el-form-item label="Cookie 帽子">
-          <el-input v-model="form.cookie_hat" placeholder="可选，如 app__（请求侧脱帽 + 响应侧加帽）" />
-          <div class="gh-dim">留空则只收紧 Path；填写后后端可正常读到自己下的 cookie。</div>
+          <el-input v-model="form.cookie_hat" placeholder="自动探测；留空则只收紧 Path" />
+          <div class="gh-dim">请求侧脱帽 + 响应侧加帽，后端可正常读到自己下的 cookie。</div>
         </el-form-item>
         <el-form-item label="丢弃外来 Cookie">
           <el-switch v-model="form.drop_foreign_cookies" />
@@ -80,8 +87,8 @@
           <el-switch v-model="form.sdk_origin_auth" />
           <div class="gh-dim">{{ t('route.sdkOriginHint') }}</div>
         </el-form-item>
-        <el-form-item label="微信官方 AppID">
-          <el-input v-model="form.wx_appid" placeholder="可选，如 wx932d4fdaf46d5611" />
+        <el-form-item label="微信官方 AppID（自动）">
+          <span class="gh-dim">{{ form.wx_appid ? form.wx_appid : t('route.autoPending') }}</span>
           <div class="gh-dim">{{ t('route.wxAppidHint') }}</div>
         </el-form-item>
         <el-form-item label="OAuth 回调域名修正">
@@ -108,6 +115,8 @@
           <el-input v-model="form.upstream_proxy" placeholder="可选，如 http://127.0.0.1:7890；留空=直连" />
           <div class="gh-dim">{{ t('route.upstreamProxyHint') }}</div>
         </el-form-item>
+          </el-collapse-item>
+        </el-collapse>
         <el-form-item :label="t('route.timeout')">
           <el-input-number v-model="form.timeout" :min="1" :max="60" /> <span class="gh-dim">s</span>
         </el-form-item>
@@ -143,7 +152,7 @@ const dialogVisible = ref(false)
 const isEdit = ref(false)
 const saving = ref(false)
 const formRef = ref()
-const form = reactive({ name: '', prefix: '', target: '', description: '', cookie_hat: '', drop_foreign_cookies: false, tls_insecure_skip_verify: false, sdk_origin_auth: false, wx_appid: "", oauth_redirect_map: "", passthrough: false, response_strip: "", iframe_bridge: "", session_bridge: "", upstream_proxy: "", timeout: 5, interval: 30, status: 'active' })
+const form = reactive({ name: '', prefix: '', target: '', description: '', cookie_hat: '', drop_foreign_cookies: false, tls_insecure_skip_verify: false, sdk_origin_auth: false, wx_appid: "", oauth_redirect_map: "", passthrough: false, response_strip: "", iframe_bridge: "", session_bridge: "", upstream_proxy: "", auto_config: true, timeout: 5, interval: 30, status: 'active' })
 
 const rules = {
   name: [{ required: true, message: 'Name', trigger: 'blur' }],
@@ -163,12 +172,12 @@ async function load() {
 
 function openCreate() {
   isEdit.value = false
-  Object.assign(form, { name: '', prefix: '', target: '', description: '', cookie_hat: '', drop_foreign_cookies: false, tls_insecure_skip_verify: false, sdk_origin_auth: false, wx_appid: "", oauth_redirect_map: "", passthrough: false, response_strip: "", iframe_bridge: "", session_bridge: "", upstream_proxy: "", timeout: 5, interval: 30, status: 'active' })
+  Object.assign(form, { name: '', prefix: '', target: '', description: '', cookie_hat: '', drop_foreign_cookies: false, tls_insecure_skip_verify: false, sdk_origin_auth: false, wx_appid: "", oauth_redirect_map: "", passthrough: false, response_strip: "", iframe_bridge: "", session_bridge: "", upstream_proxy: "", auto_config: true, timeout: 5, interval: 30, status: 'active' })
   dialogVisible.value = true
 }
 function openEdit(row) {
   isEdit.value = true
-  Object.assign(form, { name: row.name, prefix: row.prefix, target: row.target, description: row.description || '', cookie_hat: row.cookie_hat || '', drop_foreign_cookies: !!row.drop_foreign_cookies, tls_insecure_skip_verify: !!row.tls_insecure_skip_verify, sdk_origin_auth: !!row.sdk_origin_auth, wx_appid: row.wx_appid || "", oauth_redirect_map: row.oauth_redirect_map || "", passthrough: !!row.passthrough, response_strip: row.response_strip || "", iframe_bridge: row.iframe_bridge || "", session_bridge: row.session_bridge || "", upstream_proxy: row.upstream_proxy || "", timeout: row.timeout, interval: row.interval || 30, status: row.status })
+  Object.assign(form, { name: row.name, prefix: row.prefix, target: row.target, description: row.description || '', cookie_hat: row.cookie_hat || '', drop_foreign_cookies: !!row.drop_foreign_cookies, tls_insecure_skip_verify: !!row.tls_insecure_skip_verify, sdk_origin_auth: !!row.sdk_origin_auth, wx_appid: row.wx_appid || "", oauth_redirect_map: row.oauth_redirect_map || "", passthrough: !!row.passthrough, response_strip: row.response_strip || "", iframe_bridge: row.iframe_bridge || "", session_bridge: row.session_bridge || "", upstream_proxy: row.upstream_proxy || "", auto_config: row.auto_config !== false, timeout: row.timeout, interval: row.interval || 30, status: row.status })
   dialogVisible.value = true
 }
 
@@ -224,6 +233,15 @@ onMounted(load)
 </script>
 
 <style scoped>
+.gh-auto-collapse {
+  margin: 6px 0 12px;
+  border: 1px solid var(--gh-border);
+  border-radius: 8px;
+  padding: 0 12px;
+}
+.gh-auto-note {
+  padding: 8px 0 4px;
+}
 .toolbar {
   display: flex;
   justify-content: space-between;
