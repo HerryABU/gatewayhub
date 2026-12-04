@@ -5,7 +5,15 @@
         <h2 class="lm-title">{{ t('nav.friendLinks') }}</h2>
         <p class="lm-hint">{{ t('linkmgr.hint') }}</p>
       </div>
-      <el-button type="primary" @click="openAdd">+ {{ t('linkmgr.add') }}</el-button>
+      <div class="lm-actions">
+        <span class="lm-summary" v-if="checked">
+          {{ t('linkmgr.total') }} <b>{{ links.length }}</b>
+          · <span class="ok">{{ t('linkmgr.up') }} {{ stat.up }}</span>
+          · <span :class="{ bad: stat.down > 0 }">{{ t('linkmgr.down') }} {{ stat.down }}</span>
+        </span>
+        <el-button :loading="checking" @click="checkAll">{{ t('linkmgr.check') }}</el-button>
+        <el-button type="primary" @click="openAdd">+ {{ t('linkmgr.add') }}</el-button>
+      </div>
     </div>
 
     <el-table :data="links" v-loading="loading" class="lm-table">
@@ -22,8 +30,20 @@
       <el-table-column :label="t('linkmgr.desc')" min-width="220">
         <template #default="{ row }"><span class="lm-desc">{{ row.description }}</span></template>
       </el-table-column>
-      <el-table-column :label="t('common.status')" width="90" align="center">
-        <template #default><span class="gh-badge green">PUBLIC</span></template>
+      <el-table-column :label="t('linkmgr.reachability')" width="130" align="center">
+        <template #default="{ row }">
+          <template v-if="probeOf(row)">
+            <span class="lm-dot" :class="probeOf(row).ok ? 'up' : 'down'"></span>
+            <span :class="probeOf(row).ok ? 'lm-up-txt' : 'lm-down-txt'">
+              {{ probeOf(row).ok ? t('linkmgr.reachable') : t('linkmgr.unreachable') }}
+            </span>
+            <div class="gh-dim lm-lat">
+              {{ probeOf(row).ok ? probeOf(row).latency_ms + ' ms' : (probeOf(row).error || '-') }}
+              <span v-if="probeOf(row).via_proxy" class="lm-proxy"> · {{ t('linkmgr.viaProxy') }}</span>
+            </div>
+          </template>
+          <span v-else class="gh-dim">—</span>
+        </template>
       </el-table-column>
       <el-table-column width="140" align="right">
         <template #default="{ row }">
@@ -67,6 +87,37 @@ const saving = ref(false)
 const dialog = ref(false)
 const editing = ref(false)
 const form = ref({ id: '', name: '', url: '', description: '' })
+// 连通性探测：按友链 id 存结果；checked 表示至少探测过一次。
+const checking = ref(false)
+const checked = ref(false)
+const probes = ref({})
+const stat = ref({ up: 0, down: 0 })
+
+const probeOf = (row) => probes.value[row.id]
+
+async function checkAll() {
+  if (!links.value.length) {
+    ElMessage.info(t('linkmgr.empty'))
+    return
+  }
+  checking.value = true
+  try {
+    const res = await api.checkFriendLinks()
+    if (res.code === 0) {
+      const map = {}
+      for (const it of res.data.items || []) map[it.id] = it
+      probes.value = map
+      stat.value = { up: res.data.up || 0, down: res.data.down || 0 }
+      checked.value = true
+    } else {
+      ElMessage.error(res.message || t('common.failed'))
+    }
+  } catch (e) {
+    ElMessage.error(t('common.failed'))
+  } finally {
+    checking.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -136,6 +187,18 @@ onMounted(load)
 
 <style scoped>
 .link-manager { padding: 4px 0; }
+.lm-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lm-summary { font-size: 12px; color: var(--gh-text-dim); }
+.lm-summary b { color: var(--gh-text); }
+.lm-summary .ok { color: #22c55e; }
+.lm-summary .bad { color: #f56c6c; }
+.lm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.lm-dot.up { background: #22c55e; box-shadow: 0 0 0 2px rgba(34,197,94,.18); }
+.lm-dot.down { background: #f56c6c; box-shadow: 0 0 0 2px rgba(245,108,108,.18); }
+.lm-up-txt { color: #22c55e; font-size: 13px; }
+.lm-down-txt { color: #f56c6c; font-size: 13px; }
+.lm-proxy { color: #e6a23c; }
+.lm-lat { font-size: 11px; margin-top: 2px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .lm-title { margin: 0 0 6px; font-size: 18px; }
 .lm-hint { margin: 0; font-size: 12px; color: var(--gh-text-dim); }

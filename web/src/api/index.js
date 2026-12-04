@@ -38,6 +38,7 @@ export default {
   createFriendLink: (data) => api.post('/friend-links', data),
   updateFriendLink: (id, data) => api.put(`/friend-links/${encodeURIComponent(id)}`, data),
   deleteFriendLink: (id) => api.delete(`/friend-links/${encodeURIComponent(id)}`),
+  checkFriendLinks: () => api.get('/friend-links/check', { timeout: 60000 }),
   // 路由
   listRoutes: () => api.get('/routes'),
   createRoute: (data) => api.post('/routes', data),

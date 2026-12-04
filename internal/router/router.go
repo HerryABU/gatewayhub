@@ -62,6 +62,7 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.POST("/friend-links", h.CreateFriendLink)
 				admin.PUT("/friend-links/:id", h.UpdateFriendLink)
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
+				admin.GET("/friend-links/check", h.CheckFriendLinks) // 连通性探测（带缓存）
 
 				// 路由管理
 				admin.POST("/routes", h.CreateRoute)

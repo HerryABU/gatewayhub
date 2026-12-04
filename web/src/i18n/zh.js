@@ -93,6 +93,15 @@ export default {
     site: '站点设置'
   },
   linkmgr: {
+    title: '友情链接',
+    total: '共',
+    up: '可达',
+    down: '不可达',
+    check: '检测连通',
+    viaProxy: '经代理',
+    reachability: '连通性',
+    reachable: '正常',
+    unreachable: '不通',
     hint: '友链只是外部跳转链接，不创建反向代理路由；保存后访客首页立即可见。',
     add: '新增友链',
     edit: '编辑友链',

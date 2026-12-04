@@ -5,8 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -212,4 +216,144 @@ func (h *Handler) DeleteFriendLink(c *gin.Context) {
 		return
 	}
 	h.okMsg(c, "friend link deleted")
+}
+
+// friendLinkProbe 是单条友链的探测结果。
+type friendLinkProbe struct {
+	ID      string `json:"id"`
+	OK      bool   `json:"ok"`
+	Status  int    `json:"status"`
+	Latency int64  `json:"latency_ms"`
+	// ViaProxy 表示直连不可达、但经环境代理可达。
+	// 这种机器（如走代理上网的开发机）若只报"不通"会误导管理员。
+	ViaProxy bool   `json:"via_proxy,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+// 探测缓存：友链是可展示的外站链接，频繁刷新不该反复打对方站点。
+var (
+	flProbeMu    sync.Mutex
+	flProbeCache = map[string]flProbeEntry{} // url -> 结果
+	flProbeTTL   = 60 * time.Second
+)
+
+type flProbeEntry struct {
+	probe friendLinkProbe
+	at    time.Time
+}
+
+// probeFriendLink 探测单个 URL 是否可访问。
+// 只做一次 GET 并立即关闭 body，不读内容——目的是判通断，不是抓页面。
+func probeFriendLink(rawURL string) friendLinkProbe {
+	out := friendLinkProbe{}
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		out.Error = "URL 非法（仅支持 http/https）"
+		return out
+	}
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		},
+	}
+	start := time.Now()
+	resp, err := client.Get(u.String())
+	out.Latency = time.Since(start).Milliseconds()
+	if err != nil {
+		// 直连失败：若环境配置了代理（HTTPS_PROXY 等），再经代理试一次。
+		// 很多开发机只有代理能出网，此时直连必然失败，直接报"不通"是误导。
+		if pu, perr := http.ProxyFromEnvironment(&http.Request{URL: u}); perr == nil && pu != nil {
+			pc := &http.Client{
+				Timeout:   6 * time.Second,
+				Transport: &http.Transport{Proxy: http.ProxyURL(pu)},
+			}
+			start2 := time.Now()
+			resp2, err2 := pc.Get(u.String())
+			out.Latency = time.Since(start2).Milliseconds()
+			if err2 == nil {
+				defer resp2.Body.Close()
+				_, _ = io.Copy(io.Discard, io.LimitReader(resp2.Body, 4096))
+				out.Status = resp2.StatusCode
+				out.OK = resp2.StatusCode < 400
+				out.ViaProxy = true
+				if !out.OK {
+					out.Error = "HTTP " + strconv.Itoa(resp2.StatusCode)
+				}
+				return out
+			}
+			out.Error = shortenErr(err2)
+			return out
+		}
+		out.Error = shortenErr(err)
+		return out
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	out.Status = resp.StatusCode
+	// 2xx/3xx 视为可达；4xx/5xx 说明站点在但异常，仍标记为不通并给出状态码。
+	out.OK = resp.StatusCode < 400
+	if !out.OK {
+		out.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
+	}
+	return out
+}
+
+func shortenErr(err error) string {
+	s := err.Error()
+	if len(s) > 160 {
+		s = s[:160] + "…"
+	}
+	return s
+}
+
+// CheckFriendLinks GET /api/friend-links/check
+// 并发探测所有友链的连通性（带 60s 缓存），返回每条的通断、状态码、耗时。
+func (h *Handler) CheckFriendLinks(c *gin.Context) {
+	links := h.friendLinks()
+	results := make([]friendLinkProbe, len(links))
+
+	// 缓存命中直接复用，未命中的并发探测（限 8 并发，避免打爆本机连接与对方站点）。
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, l := range links {
+		flProbeMu.Lock()
+		ent, hit := flProbeCache[l.URL]
+		flProbeMu.Unlock()
+		if hit && time.Since(ent.at) < flProbeTTL {
+			r := ent.probe
+			r.ID = l.ID
+			results[i] = r
+			continue
+		}
+		wg.Add(1)
+		go func(i int, l FriendLink) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			r := probeFriendLink(l.URL)
+			r.ID = l.ID
+			results[i] = r
+			flProbeMu.Lock()
+			flProbeCache[l.URL] = flProbeEntry{probe: r, at: time.Now()}
+			flProbeMu.Unlock()
+		}(i, l)
+	}
+	wg.Wait()
+
+	up := 0
+	for _, r := range results {
+		if r.OK {
+			up++
+		}
+	}
+	h.ok(c, gin.H{
+		"items": results,
+		"total": len(results),
+		"up":    up,
+		"down":  len(results) - up,
+	})
 }

@@ -93,6 +93,15 @@ export default {
     site: 'Site'
   },
   linkmgr: {
+    title: 'Friend links',
+    total: 'Total',
+    up: 'up',
+    down: 'down',
+    check: 'Check',
+    viaProxy: 'via proxy',
+    reachability: 'Connectivity',
+    reachable: 'OK',
+    unreachable: 'Down',
     hint: 'Friend links are plain external redirects, not proxy routes. Saved links appear on the public homepage immediately.',
     add: 'Add Friend Link',
     edit: 'Edit Friend Link',
