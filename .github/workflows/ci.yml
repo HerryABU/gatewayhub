@@ -61,5 +61,5 @@ jobs:
         env:
           CGO_ENABLED: '0'
         run: |
-          go build -trimpath -ldflags="-s -w" -o /tmp/gatewayhub-check .
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /tmp/gatewayhub-check .
           ls -lh /tmp/gatewayhub-check

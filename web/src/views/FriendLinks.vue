@@ -45,6 +45,35 @@
           <span v-else class="gh-dim">—</span>
         </template>
       </el-table-column>
+      <el-table-column :label="t('linkmgr.cert')" width="170">
+        <template #default="{ row }">
+          <template v-if="probeOf(row) && probeOf(row).has_cert">
+            <!-- 证书校验失败（自签/过期/域名不符）时优先显示警告，
+                 即便我们仍通过 peekCert 读到了元数据——不可用才是关键信息。 -->
+            <span v-if="probeOf(row).cert_error" class="lm-cert cert-danger" :title="probeOf(row).cert_error">
+              {{ t('linkmgr.certInvalid') }}
+            </span>
+            <span v-else class="lm-cert" :class="certClass(probeOf(row).cert_days)">
+              {{ t('linkmgr.certValidUntil') }} {{ probeOf(row).cert_expiry }}
+            </span>
+            <div class="gh-dim lm-lat">
+              {{ certDaysText(probeOf(row).cert_days) }}
+              <span v-if="probeOf(row).cert_issuer"> · {{ probeOf(row).cert_issuer }}</span>
+            </div>
+          </template>
+          <template v-else-if="probeOf(row) && probeOf(row).cert_error">
+            <span class="lm-cert cert-danger">{{ t('linkmgr.certInvalid') }}</span>
+            <div class="gh-dim lm-lat" :title="probeOf(row).cert_error">
+              {{ probeOf(row).cert_expiry ? (t('linkmgr.certValidUntil') + ' ' + probeOf(row).cert_expiry) : '' }}
+              {{ probeOf(row).cert_error.slice(0, 40) }}
+            </div>
+          </template>
+          <template v-else-if="probeOf(row) && !probeOf(row).tls">
+            <span class="gh-dim lm-lat">{{ t('linkmgr.noTLS') }}</span>
+          </template>
+          <span v-else class="gh-dim">—</span>
+        </template>
+      </el-table-column>
       <el-table-column width="140" align="right">
         <template #default="{ row }">
           <el-button size="small" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
@@ -94,6 +123,20 @@ const probes = ref({})
 const stat = ref({ up: 0, down: 0 })
 
 const probeOf = (row) => probes.value[row.id]
+
+// 证书到期高亮：<7 天或已过期=红，<30 天=黄，其余正常。
+function certClass(days) {
+  if (typeof days !== 'number') return ''
+  if (days <= 7) return 'cert-danger'
+  if (days <= 30) return 'cert-warn'
+  return 'cert-ok'
+}
+function certDaysText(days) {
+  if (typeof days !== 'number') return '-'
+  if (days < 0) return t('linkmgr.certExpired')
+  if (days === 0) return t('linkmgr.certToday')
+  return t('linkmgr.certDaysLeft', { n: days })
+}
 
 async function checkAll() {
   if (!links.value.length) {
@@ -198,6 +241,10 @@ onMounted(load)
 .lm-up-txt { color: #22c55e; font-size: 13px; }
 .lm-down-txt { color: #f56c6c; font-size: 13px; }
 .lm-proxy { color: #e6a23c; }
+.lm-cert { font-size: 12px; }
+.cert-ok { color: #22c55e; }
+.cert-warn { color: #e6a23c; }
+.cert-danger { color: #f56c6c; font-weight: 500; }
 .lm-lat { font-size: 11px; margin-top: 2px; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .lm-title { margin: 0 0 6px; font-size: 18px; }

@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"gatewayhub/internal/accesslog"
 	"gatewayhub/internal/backup"
 	"gatewayhub/internal/config"
@@ -38,6 +40,11 @@ var distFS embed.FS
 var ip2regionXDB []byte
 
 func main() {
+	// 发布版默认 release：GIN 默认 debug 会把全部路由打到日志（泄漏内部结构）
+	// 并拖慢请求；仅显式 GIN_MODE=debug 时开启调试。
+	if strings.ToLower(os.Getenv("GIN_MODE")) != "debug" {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	configPath := flag.String("config", "config.yaml", "配置文件路径")
 	archiveOnly := flag.Bool("archive", false, "只执行一次日志分层归档后退出（运维手动归档用）")
 	pwdValue := flag.String("pwd", "", "强制重置管理员密码：直接给新密码，或裸用 -pwd 交互式输入")

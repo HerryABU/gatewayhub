@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -228,6 +231,15 @@ type friendLinkProbe struct {
 	// 这种机器（如走代理上网的开发机）若只报"不通"会误导管理员。
 	ViaProxy bool   `json:"via_proxy,omitempty"`
 	Error    string `json:"error,omitempty"`
+
+	// TLS 证书信息（仅 https 有效）。友链是外站，证书过期会让访客看到
+	// 浏览器警告页，属于必须提前发现的可用性问题。
+	TLS        bool   `json:"tls"`                  // 是否 https
+	HasCert    bool   `json:"has_cert"`             // 是否成功取得证书
+	CertIssuer string `json:"cert_issuer"`          // 签发者（CN/O）
+	CertExpiry string `json:"cert_expiry"`          // 到期日 YYYY-MM-DD
+	CertDays   int    `json:"cert_days"`            // 剩余天数（负数=已过期）
+	CertError  string `json:"cert_error,omitempty"` // 证书校验失败原因
 }
 
 // 探测缓存：友链是可展示的外站链接，频繁刷新不该反复打对方站点。
@@ -264,6 +276,17 @@ func probeFriendLink(rawURL string) friendLinkProbe {
 	resp, err := client.Get(u.String())
 	out.Latency = time.Since(start).Milliseconds()
 	if err != nil {
+		// 证书校验失败（自签/过期/域名不符）时 Go 直接报错、拿不到 resp.TLS。
+		// 但这恰恰是管理员最该看到的信息——用 InsecureSkipVerify 重试一次
+		// **只取证书元数据**，不把它当作可达（out.OK 保持 false）。
+		if strings.Contains(strings.ToLower(err.Error()), "certificate") ||
+			strings.Contains(strings.ToLower(err.Error()), "x509") {
+			out.TLS = true
+			out.CertError = shortenErr(err)
+			if cert := peekCert(u.Host); cert != nil {
+				fillCertFrom(&out, cert)
+			}
+		}
 		// 直连失败：若环境配置了代理（HTTPS_PROXY 等），再经代理试一次。
 		// 很多开发机只有代理能出网，此时直连必然失败，直接报"不通"是误导。
 		if pu, perr := http.ProxyFromEnvironment(&http.Request{URL: u}); perr == nil && pu != nil {
@@ -283,6 +306,7 @@ func probeFriendLink(rawURL string) friendLinkProbe {
 				if !out.OK {
 					out.Error = "HTTP " + strconv.Itoa(resp2.StatusCode)
 				}
+				fillCert(&out, resp2)
 				return out
 			}
 			out.Error = shortenErr(err2)
@@ -299,6 +323,7 @@ func probeFriendLink(rawURL string) friendLinkProbe {
 	if !out.OK {
 		out.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
 	}
+	fillCert(&out, resp)
 	return out
 }
 
@@ -356,4 +381,52 @@ func (h *Handler) CheckFriendLinks(c *gin.Context) {
 		"up":    up,
 		"down":  len(results) - up,
 	})
+}
+
+// fillCert 从已建立连接的响应里取 TLS 证书信息。
+// 证书校验失败（过期/自签/域名不符）时 Go 会直接返回 error 拿不到 resp.TLS，
+// 那种情况在 probeFriendLink 的 error 分支里已经体现为"不通"。
+func fillCert(out *friendLinkProbe, resp *http.Response) {
+	if resp == nil || resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 {
+		return
+	}
+	out.TLS = true
+	leaf := resp.TLS.PeerCertificates[0]
+	// 剩余天数按整天算：到期当天算 0 天
+	fillCertFrom(out, leaf)
+}
+
+// peekCert 在证书校验失败时，用 InsecureSkipVerify 拨一次 TLS 仅取对端证书。
+// 只做握手、不发 HTTP 请求；失败返回 nil。
+func peekCert(host string) *x509.Certificate {
+	if host == "" {
+		return nil
+	}
+	addr := host
+	if !strings.Contains(addr, ":") {
+		addr += ":443"
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 4 * time.Second}, "tcp", addr,
+		&tls.Config{InsecureSkipVerify: true, ServerName: host})
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+	certs := conn.ConnectionState().PeerCertificates
+	if len(certs) == 0 {
+		return nil
+	}
+	return certs[0]
+}
+
+// fillCertFrom 从证书对象填充元数据（与 fillCert 共用）。
+func fillCertFrom(out *friendLinkProbe, leaf *x509.Certificate) {
+	out.HasCert = true
+	if leaf.Issuer.CommonName != "" {
+		out.CertIssuer = leaf.Issuer.CommonName
+	} else if len(leaf.Issuer.Organization) > 0 {
+		out.CertIssuer = leaf.Issuer.Organization[0]
+	}
+	out.CertExpiry = leaf.NotAfter.Format("2006-01-02")
+	out.CertDays = int(time.Until(leaf.NotAfter).Hours() / 24)
 }

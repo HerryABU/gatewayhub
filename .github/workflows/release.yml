@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不含 v，如 1.7.29）。留空则读取 internal/handlers/settings.go'
+        description: '版本号（不含 v，如 1.7.30）。留空则读取 internal/handlers/settings.go'
         required: false
         default: ''
       create_tag:
@@ -161,7 +161,7 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go build -trimpath -ldflags="-s -w" -o "out/${{ matrix.name }}" .
+          go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "out/${{ matrix.name }}" .
           ls -lh "out/${{ matrix.name }}"
 
       - uses: actions/upload-artifact@v4

@@ -2,8 +2,10 @@ package database
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
@@ -34,9 +36,20 @@ func Init(cfg *config.DatabaseConfig) (*gorm.DB, error) {
 		return nil, fmt.Errorf("unsupported database driver: %s", cfg.Driver)
 	}
 
-	db, err := gorm.Open(dialector, &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Warn),
-	})
+	// GORM 默认会把「查无记录」(ErrRecordNotFound) 也当错误打印，
+	// 每次 getSetting 读一个未设置的 key 就刷一行 `record not found`，
+	// 把真正的错误淹没。IgnoreRecordNotFoundError 关掉这类噪声——
+	// 业务侧本来就靠「有没有值」判断，不是异常。
+	dbLogger := logger.New(
+		log.New(os.Stderr, "", log.LstdFlags),
+		logger.Config{
+			SlowThreshold:             200 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			Colorful:                  false,
+		},
+	)
+	db, err := gorm.Open(dialector, &gorm.Config{Logger: dbLogger})
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -79,4 +92,3 @@ func seedRoutes(db *gorm.DB) error {
 	}
 	return db.Create(&routes).Error
 }
-
