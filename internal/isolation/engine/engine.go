@@ -427,7 +427,13 @@ func (e *Engine) serve(w *recorder, r *http.Request) string {
 
 	// 重定向循环告警：只统计「看起来指回同一路径」的 3xx。
 	// 普通 http→https、补斜杠、跳 /home 等 301/302 属于正常跳转，不能再算循环误报。
-	if isRedirect(w.Status()) && st.clientIP != "" && redirectLooksLikeLoop(req.URL, w.Header().Get("Location")) {
+	//
+	// 注意：服务端收到的 r.URL.Scheme 通常为空，真实协议要看 TLS / X-Forwarded-Proto；
+	// 真实对外 Host 也要优先看 X-Forwarded-Host。否则 https Location 会被误判成同协议自环。
+	scheme := forward.Proto(r)
+	host := clientVisibleHost(r, st.origin)
+	if isRedirect(w.Status()) && st.clientIP != "" &&
+		redirectLooksLikeLoop(req.URL, w.Header().Get("Location"), scheme, host) {
 		if e.loop.Hit(cfg.Name + "|" + st.clientIP) {
 			cnt.LoopAlerts.Add(1)
 			diag.Logf(diag.LoopWarning, cfg.Name, "疑似重定向循环：%s 在时间窗内重复跳回 %s，次数超阈值",
@@ -437,10 +443,22 @@ func (e *Engine) serve(w *recorder, r *http.Request) string {
 	return cfg.Prefix
 }
 
+// clientVisibleHost 还原浏览器看到的 Host。
+// X-Forwarded-Host 只在前面确有反代时才有意义；这里仅用于「放宽误报」，
+// 即便客户端伪造，也只会少报循环，不会制造拦截。
+func clientVisibleHost(r *http.Request, fallback string) string {
+	if r != nil {
+		if v := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); v != "" {
+			return v
+		}
+	}
+	return fallback
+}
+
 // redirectLooksLikeLoop 判断一次 3xx 的 Location 是否明显指回当前路径。
-// 只认「同路径」这一种高置信形态；跨域名、跨 scheme（http→https）、落到别处、
-// 或只有 query 变化的跳转都不算，避免把正常的 301 升级/落地页跳转误报成循环。
-func redirectLooksLikeLoop(reqURL *url.URL, loc string) bool {
+// 只认「同路径 + 同协议 + 同主机」这一种高置信形态；跨域名、跨 scheme
+// （http→https）、落到别处、或只有 query 变化的跳转都不算。
+func redirectLooksLikeLoop(reqURL *url.URL, loc, scheme, host string) bool {
 	if reqURL == nil {
 		return false
 	}
@@ -455,10 +473,20 @@ func redirectLooksLikeLoop(reqURL *url.URL, loc string) bool {
 	if target.Path != curPath {
 		return false
 	}
-	if target.Host != "" && !strings.EqualFold(target.Host, reqURL.Host) {
+
+	// scheme / host 优先用请求头还原的客户端视角；缺失时才退回 URL 本身。
+	curScheme := strings.TrimSpace(scheme)
+	if curScheme == "" {
+		curScheme = reqURL.Scheme
+	}
+	curHost := strings.TrimSpace(host)
+	if curHost == "" {
+		curHost = reqURL.Host
+	}
+	if target.Host != "" && curHost != "" && !strings.EqualFold(target.Host, curHost) {
 		return false
 	}
-	if target.Scheme != "" && reqURL.Scheme != "" && !strings.EqualFold(target.Scheme, reqURL.Scheme) {
+	if target.Scheme != "" && curScheme != "" && !strings.EqualFold(target.Scheme, curScheme) {
 		return false
 	}
 	return true

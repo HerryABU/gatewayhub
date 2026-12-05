@@ -517,25 +517,31 @@ func TestNormalRedirectDoesNotAlert(t *testing.T) {
 
 func TestRedirectLooksLikeLoop(t *testing.T) {
 	cases := []struct {
-		req  string
-		loc  string
-		want bool
+		req    string
+		scheme string // 由 TLS / X-Forwarded-Proto 还原
+		host   string // 由 X-Forwarded-Host / Host 还原
+		loc    string
+		want   bool
 	}{
-		{"http://chat.deepseek.com/", "https://chat.deepseek.com/", false}, // http→https 升级
-		{"http://chat.deepseek.com/", "https://chat.deepseek.com/home", false},
-		{"http://proxy.example/A/selfredir", "/A/selfredir", true},
-		{"http://proxy.example/A/selfredir", "http://proxy.example/A/selfredir", true},
-		{"http://proxy.example/A/selfredir", "http://other.example/A/selfredir", false},
-		{"http://proxy.example/A/selfredir", "", false},
-		{"http://proxy.example/A/selfredir", "?x=1", false},
+		// 服务端请求 URL 通常没有 scheme/host，必须靠请求头还原，否则会误判同协议自环。
+		{"/", "http", "chat.deepseek.com", "https://chat.deepseek.com/", false},
+		{"/", "https", "chat.deepseek.com", "https://chat.deepseek.com/", true},
+		{"/", "http", "chat.deepseek.com", "https://chat.deepseek.com/home", false},
+		{"http://chat.deepseek.com/", "", "", "https://chat.deepseek.com/", false},
+		{"http://proxy.example/A/selfredir", "", "", "/A/selfredir", true},
+		{"http://proxy.example/A/selfredir", "", "", "http://proxy.example/A/selfredir", true},
+		{"http://proxy.example/A/selfredir", "", "", "http://other.example/A/selfredir", false},
+		{"http://proxy.example/A/selfredir", "", "", "", false},
+		{"http://proxy.example/A/selfredir", "", "", "?x=1", false},
 	}
 	for _, c := range cases {
 		u, err := url.Parse(c.req)
 		if err != nil {
 			t.Fatalf("parse %q: %v", c.req, err)
 		}
-		if got := redirectLooksLikeLoop(u, c.loc); got != c.want {
-			t.Errorf("redirectLooksLikeLoop(%q, %q) = %v, want %v", c.req, c.loc, got, c.want)
+		if got := redirectLooksLikeLoop(u, c.loc, c.scheme, c.host); got != c.want {
+			t.Errorf("redirectLooksLikeLoop(%q, %q, %q, %q) = %v, want %v",
+				c.req, c.loc, c.scheme, c.host, got, c.want)
 		}
 	}
 }
