@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -490,10 +491,52 @@ func TestRedirectLoopAlert(t *testing.T) {
 		},
 	})
 	for i := 0; i < 3; i++ {
-		do(e, "GET", "/A/redirect", nil)
+		do(e, "GET", "/A/selfredir", nil)
 	}
 	if snap := metricBy(t, e, "A"); snap.LoopAlerts == 0 {
-		t.Fatalf("重定向循环未告警: %+v", snap)
+		t.Fatalf("重定向自环未告警: %+v", snap)
+	}
+}
+
+func TestNormalRedirectDoesNotAlert(t *testing.T) {
+	a := newBackend(t, "")
+	e := buildEngine(t, &config.File{
+		RedirectLoop: config.RedirectLoopOptions{Threshold: 2, Window: 60},
+		Services: []config.Spec{
+			{Name: "A", Target: a.addr, Mode: "strip"},
+		},
+	})
+	// /home 是正常落地页，不是循环；连续 301 也不应触发告警。
+	for i := 0; i < 5; i++ {
+		do(e, "GET", "/A/redirect", nil)
+	}
+	if snap := metricBy(t, e, "A"); snap.LoopAlerts != 0 {
+		t.Fatalf("普通 301 被误报为循环: %+v", snap)
+	}
+}
+
+func TestRedirectLooksLikeLoop(t *testing.T) {
+	cases := []struct {
+		req  string
+		loc  string
+		want bool
+	}{
+		{"http://chat.deepseek.com/", "https://chat.deepseek.com/", false}, // http→https 升级
+		{"http://chat.deepseek.com/", "https://chat.deepseek.com/home", false},
+		{"http://proxy.example/A/selfredir", "/A/selfredir", true},
+		{"http://proxy.example/A/selfredir", "http://proxy.example/A/selfredir", true},
+		{"http://proxy.example/A/selfredir", "http://other.example/A/selfredir", false},
+		{"http://proxy.example/A/selfredir", "", false},
+		{"http://proxy.example/A/selfredir", "?x=1", false},
+	}
+	for _, c := range cases {
+		u, err := url.Parse(c.req)
+		if err != nil {
+			t.Fatalf("parse %q: %v", c.req, err)
+		}
+		if got := redirectLooksLikeLoop(u, c.loc); got != c.want {
+			t.Errorf("redirectLooksLikeLoop(%q, %q) = %v, want %v", c.req, c.loc, got, c.want)
+		}
 	}
 }
 

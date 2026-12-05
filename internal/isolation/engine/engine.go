@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -424,15 +425,43 @@ func (e *Engine) serve(w *recorder, r *http.Request) string {
 	cnt.TotalLatencyMs.Add(elapsed.Milliseconds())
 	cnt.AddStatus(w.Status())
 
-	// 重定向循环告警（同一来源短时间反复 3xx）
-	if w.Status() >= 300 && w.Status() < 400 && st.clientIP != "" {
+	// 重定向循环告警：只统计「看起来指回同一路径」的 3xx。
+	// 普通 http→https、补斜杠、跳 /home 等 301/302 属于正常跳转，不能再算循环误报。
+	if isRedirect(w.Status()) && st.clientIP != "" && redirectLooksLikeLoop(req.URL, w.Header().Get("Location")) {
 		if e.loop.Hit(cfg.Name + "|" + st.clientIP) {
 			cnt.LoopAlerts.Add(1)
-			diag.Logf(diag.LoopWarning, cfg.Name, "疑似重定向循环：%s 在时间窗内重定向次数超阈值（%s）",
+			diag.Logf(diag.LoopWarning, cfg.Name, "疑似重定向循环：%s 在时间窗内重复跳回 %s，次数超阈值",
 				st.clientIP, r.URL.Path)
 		}
 	}
 	return cfg.Prefix
+}
+
+// redirectLooksLikeLoop 判断一次 3xx 的 Location 是否明显指回当前路径。
+// 只认「同路径」这一种高置信形态；跨域名、跨 scheme（http→https）、落到别处、
+// 或只有 query 变化的跳转都不算，避免把正常的 301 升级/落地页跳转误报成循环。
+func redirectLooksLikeLoop(reqURL *url.URL, loc string) bool {
+	if reqURL == nil {
+		return false
+	}
+	target, err := url.Parse(strings.TrimSpace(loc))
+	if err != nil || target.Path == "" {
+		return false
+	}
+	curPath := reqURL.Path
+	if curPath == "" {
+		curPath = "/"
+	}
+	if target.Path != curPath {
+		return false
+	}
+	if target.Host != "" && !strings.EqualFold(target.Host, reqURL.Host) {
+		return false
+	}
+	if target.Scheme != "" && reqURL.Scheme != "" && !strings.EqualFold(target.Scheme, reqURL.Scheme) {
+		return false
+	}
+	return true
 }
 
 // ServiceStatus 是「配置 + 运行状态」的合并视图（FR-19）。
