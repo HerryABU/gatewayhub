@@ -229,8 +229,10 @@ type friendLinkProbe struct {
 	Latency int64  `json:"latency_ms"`
 	// ViaProxy 表示直连不可达、但经环境代理可达。
 	// 这种机器（如走代理上网的开发机）若只报"不通"会误导管理员。
-	ViaProxy bool   `json:"via_proxy,omitempty"`
-	Error    string `json:"error,omitempty"`
+	ViaProxy bool `json:"via_proxy,omitempty"`
+	// ProbeMode 记录最终采用哪一轮探测结果：default / browser / light / proxy。
+	ProbeMode string `json:"probe_mode,omitempty"`
+	Error     string `json:"error,omitempty"`
 
 	// TLS 证书信息（仅 https 有效）。友链是外站，证书过期会让访客看到
 	// 浏览器警告页，属于必须提前发现的可用性问题。
@@ -255,16 +257,61 @@ type flProbeEntry struct {
 }
 
 // probeFriendLink 探测单个 URL 是否可访问。
-// 只做一次 GET 并立即关闭 body，不读内容——目的是判通断，不是抓页面。
+//
+// 外链经常反向探测客户端：默认 Go UA 会被 403/406/429 打回，或返回 "Just a moment"
+// 这类挑战页。直接判"不通"是误报，所以按 default → browser → light → proxy 分级重试，
+// 任一轮成功即返回。每轮只读前 4KB 判状态/挑战页，不抓页面内容。
 func probeFriendLink(rawURL string) friendLinkProbe {
-	out := friendLinkProbe{}
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		out.Error = "URL 非法（仅支持 http/https）"
+		return friendLinkProbe{Error: "URL 非法（仅支持 http/https）"}
+	}
+
+	client := newProbeClient(5*time.Second, nil)
+	out := probeAttempt(client, u, nil)
+	out.ProbeMode = "default"
+	if out.OK {
 		return out
 	}
-	client := &http.Client{
-		Timeout: 5 * time.Second,
+
+	// 只有"被站点打回"才换请求头重试；DNS/TLS 这类网络错误换 UA 没意义。
+	if needHeaderRetry(out) {
+		for _, profile := range probeHeaderProfiles {
+			candidate := probeAttempt(client, u, profile.headers(u))
+			candidate.ProbeMode = profile.name
+			if candidate.OK {
+				return candidate
+			}
+		}
+	}
+
+	// 直连不通：若环境配了代理（HTTPS_PROXY 等），用浏览器头再经代理试一次。
+	// 开发机只有代理能出网时，直连失败直接报"不通"同样是误导。
+	if pu, perr := http.ProxyFromEnvironment(&http.Request{URL: u}); perr == nil && pu != nil {
+		pc := newProbeClient(6*time.Second, pu)
+		candidate := probeAttempt(pc, u, browserProbeHeaders(u))
+		candidate.ProbeMode = "proxy"
+		candidate.ViaProxy = true
+		if candidate.OK {
+			return candidate
+		}
+		// 直连完全没拿到响应、代理拿到了状态码时，至少把状态显示出来。
+		if out.Status == 0 && candidate.Status != 0 {
+			out.Status = candidate.Status
+			out.Error = "HTTP " + strconv.Itoa(candidate.Status)
+		}
+	}
+	return out
+}
+
+func newProbeClient(timeout time.Duration, proxyURL *url.URL) *http.Client {
+	transport := &http.Transport{Proxy: http.ProxyFromEnvironment}
+	if proxyURL != nil {
+		transport.Proxy = http.ProxyURL(proxyURL)
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return http.ErrUseLastResponse
@@ -272,59 +319,122 @@ func probeFriendLink(rawURL string) friendLinkProbe {
 			return nil
 		},
 	}
+}
+
+// probeHeaderProfile 是一组可重试的请求头。只保留两档，避免对外站造成探测压力。
+type probeHeaderProfile struct {
+	name    string
+	headers func(*url.URL) http.Header
+}
+
+var probeHeaderProfiles = []probeHeaderProfile{
+	{name: "browser", headers: browserProbeHeaders},
+	{name: "light", headers: lightProbeHeaders},
+}
+
+// browserProbeHeaders 模拟一次普通浏览器导航（含同源 Referer）。
+func browserProbeHeaders(u *url.URL) http.Header {
+	h := make(http.Header)
+	h.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	h.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+	h.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+	h.Set("Upgrade-Insecure-Requests", "1")
+	h.Set("Sec-Fetch-Dest", "document")
+	h.Set("Sec-Fetch-Mode", "navigate")
+	h.Set("Sec-Fetch-Site", "none")
+	h.Set("Sec-Fetch-User", "?1")
+	h.Set("Referer", u.Scheme+"://"+u.Host+"/")
+	return h
+}
+
+// lightProbeHeaders 是更保守的一档：只声明普通 UA 和通配 Accept。
+func lightProbeHeaders(u *url.URL) http.Header {
+	h := make(http.Header)
+	h.Set("User-Agent", "Mozilla/5.0")
+	h.Set("Accept", "*/*")
+	h.Set("Accept-Language", "zh-CN,en;q=0.8")
+	h.Set("Referer", u.Scheme+"://"+u.Host+"/")
+	return h
+}
+
+// needHeaderRetry 只针对"被站点主动打回"的情形；网络层错误换请求头没用。
+func needHeaderRetry(p friendLinkProbe) bool {
+	if p.OK {
+		return false
+	}
+	if p.Error == "安全验证/挑战页" {
+		return true
+	}
+	switch p.Status {
+	case http.StatusForbidden, http.StatusNotAcceptable, http.StatusTooManyRequests:
+		return true
+	}
+	return p.Status >= 500
+}
+
+// probeAttempt 执行一轮探测，并把响应元数据写进结果。
+func probeAttempt(client *http.Client, u *url.URL, hdr http.Header) friendLinkProbe {
+	out := friendLinkProbe{}
+	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	if err != nil {
+		out.Error = shortenErr(err)
+		return out
+	}
+	for k, values := range hdr {
+		for _, v := range values {
+			req.Header.Add(k, v)
+		}
+	}
+
 	start := time.Now()
-	resp, err := client.Get(u.String())
+	resp, err := client.Do(req)
 	out.Latency = time.Since(start).Milliseconds()
 	if err != nil {
-		// 证书校验失败（自签/过期/域名不符）时 Go 直接报错、拿不到 resp.TLS。
-		// 但这恰恰是管理员最该看到的信息——用 InsecureSkipVerify 重试一次
-		// **只取证书元数据**，不把它当作可达（out.OK 保持 false）。
-		if strings.Contains(strings.ToLower(err.Error()), "certificate") ||
-			strings.Contains(strings.ToLower(err.Error()), "x509") {
+		// 证书校验失败时 Go 直接报错、拿不到 resp.TLS；用 InsecureSkipVerify
+		// 只取证书元数据，但不把证书无效当作可达。
+		lower := strings.ToLower(err.Error())
+		if strings.Contains(lower, "certificate") || strings.Contains(lower, "x509") {
 			out.TLS = true
 			out.CertError = shortenErr(err)
 			if cert := peekCert(u.Host); cert != nil {
 				fillCertFrom(&out, cert)
 			}
 		}
-		// 直连失败：若环境配置了代理（HTTPS_PROXY 等），再经代理试一次。
-		// 很多开发机只有代理能出网，此时直连必然失败，直接报"不通"是误导。
-		if pu, perr := http.ProxyFromEnvironment(&http.Request{URL: u}); perr == nil && pu != nil {
-			pc := &http.Client{
-				Timeout:   6 * time.Second,
-				Transport: &http.Transport{Proxy: http.ProxyURL(pu)},
-			}
-			start2 := time.Now()
-			resp2, err2 := pc.Get(u.String())
-			out.Latency = time.Since(start2).Milliseconds()
-			if err2 == nil {
-				defer resp2.Body.Close()
-				_, _ = io.Copy(io.Discard, io.LimitReader(resp2.Body, 4096))
-				out.Status = resp2.StatusCode
-				out.OK = resp2.StatusCode < 400
-				out.ViaProxy = true
-				if !out.OK {
-					out.Error = "HTTP " + strconv.Itoa(resp2.StatusCode)
-				}
-				fillCert(&out, resp2)
-				return out
-			}
-			out.Error = shortenErr(err2)
-			return out
-		}
 		out.Error = shortenErr(err)
 		return out
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	out.Status = resp.StatusCode
-	// 2xx/3xx 视为可达；4xx/5xx 说明站点在但异常，仍标记为不通并给出状态码。
-	out.OK = resp.StatusCode < 400
+	// 2xx/3xx 视为可达；但如果正文是安全验证页，说明浏览器打开仍会被拦。
+	challenge := looksLikeChallenge(body)
+	out.OK = resp.StatusCode < 400 && !challenge
 	if !out.OK {
-		out.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
+		if challenge {
+			out.Error = "安全验证/挑战页"
+		} else {
+			out.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
+		}
 	}
 	fillCert(&out, resp)
 	return out
+}
+
+// looksLikeChallenge 识别常见 WAF/JS 挑战页；仅用于触发换头重试，不通用作内容审查。
+func looksLikeChallenge(body []byte) bool {
+	lower := strings.ToLower(string(body))
+	for _, marker := range []string{
+		"cf-challenge", "cf-browser-verification", "just a moment",
+		"checking your browser", "enable javascript and cookies",
+		"access denied", "安全验证", "访问验证", "请开启 javascript",
+		"captcha verification",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func shortenErr(err error) string {

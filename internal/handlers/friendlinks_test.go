@@ -1,6 +1,11 @@
 package handlers
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestParseFriendLinksDefaults(t *testing.T) {
 	for _, raw := range []string{"", "  ", "{bad json", "null"} {
@@ -59,5 +64,61 @@ func TestValidateFriendLink(t *testing.T) {
 		if (got != "") != c.bad {
 			t.Errorf("%s: validate=%q bad=%v", c.name, got, c.bad)
 		}
+	}
+}
+
+func TestProbeFriendLinkRetriesWithBrowserHeaders(t *testing.T) {
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 默认 Go UA 被打回；浏览器 UA 才给正常页面。
+		if !strings.HasPrefix(r.Header.Get("User-Agent"), "Mozilla/5.0 (") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte("blocked"))
+			return
+		}
+		if r.Header.Get("Referer") == "" {
+			t.Error("browser 档请求缺少 Referer")
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	got := probeFriendLink(srv.URL)
+	if !got.OK || got.Status != http.StatusOK || got.ProbeMode != "browser" {
+		t.Fatalf("浏览器头重试失败: %+v", got)
+	}
+}
+
+func TestProbeFriendLinkRetriesChallengePage(t *testing.T) {
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.Header.Get("User-Agent"), "Mozilla/5.0 (") {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("<html>Just a moment...</html>"))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("<html>GatewayHub</html>"))
+	}))
+	defer srv.Close()
+
+	got := probeFriendLink(srv.URL)
+	if !got.OK || got.Error != "" || got.ProbeMode != "browser" {
+		t.Fatalf("挑战页重试失败: %+v", got)
+	}
+}
+
+func TestProbeFriendLinkDefaultOKDoesNotRetry(t *testing.T) {
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	got := probeFriendLink(srv.URL)
+	if !got.OK || got.ProbeMode != "default" {
+		t.Fatalf("默认探测应直接通过: %+v", got)
 	}
 }

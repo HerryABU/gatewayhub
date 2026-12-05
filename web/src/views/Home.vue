@@ -177,7 +177,11 @@
                 <UptimeBar :history="linkHistory(l)" :height="18" />
                 <div class="link-chart-foot">
                   <span>{{ linkProbeOf(l) ? linkStatusText(linkProbeOf(l)) : t('home.unknown') }}</span>
-                  <span>{{ linkProbeOf(l) ? linkLatencyText(linkProbeOf(l)) : t('home.unknown') }}</span>
+                  <span>
+                    {{ linkProbeOf(l) ? linkLatencyText(linkProbeOf(l)) : t('home.unknown') }}
+                    <template v-if="linkProbeOf(l) && linkProbeModeText(linkProbeOf(l))"> · {{ linkProbeModeText(linkProbeOf(l)) }}</template>
+                    <template v-if="linkProbeOf(l) && linkProbeOf(l).via_proxy"> · {{ t('linkmgr.viaProxy') }}</template>
+                  </span>
                 </div>
               </div>
             </div>
@@ -414,6 +418,11 @@ function linkStatusText(p) {
 function linkLatencyText(p) {
   if (p.ok) return p.latency_ms != null ? p.latency_ms + ' ms' : t('linkmgr.reachable')
   return p.error || t('linkmgr.unreachable')
+}
+function linkProbeModeText(p) {
+  if (p.probe_mode === 'browser') return t('linkmgr.viaBrowser')
+  if (p.probe_mode === 'light') return t('linkmgr.viaLight')
+  return ''
 }
 // 最近一次探测距今（参考页右端的 3h ago / 17m ago）。
 function lastCheckAgo(r) {

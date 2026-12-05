@@ -106,6 +106,8 @@ export default {
     noTLS: 'Not HTTPS (no cert)',
     certDaysLeft: '{n} days left',
     viaProxy: 'via proxy',
+    viaBrowser: 'browser headers',
+    viaLight: 'light headers',
     reachability: 'Connectivity',
     reachable: 'OK',
     unreachable: 'Down',

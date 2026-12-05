@@ -106,6 +106,8 @@ export default {
     noTLS: '非 HTTPS（无证书）',
     certDaysLeft: '{n} 天后到期',
     viaProxy: '经代理',
+    viaBrowser: '浏览器头',
+    viaLight: '兼容头',
     reachability: '连通性',
     reachable: '正常',
     unreachable: '不通',

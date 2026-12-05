@@ -39,6 +39,7 @@
             </span>
             <div class="gh-dim lm-lat">
               {{ probeOf(row).ok ? probeOf(row).latency_ms + ' ms' : (probeOf(row).error || '-') }}
+              <span v-if="probeModeText(probeOf(row).probe_mode)" class="lm-proxy"> · {{ probeModeText(probeOf(row).probe_mode) }}</span>
               <span v-if="probeOf(row).via_proxy" class="lm-proxy"> · {{ t('linkmgr.viaProxy') }}</span>
             </div>
           </template>
@@ -136,6 +137,12 @@ function certDaysText(days) {
   if (days < 0) return t('linkmgr.certExpired')
   if (days === 0) return t('linkmgr.certToday')
   return t('linkmgr.certDaysLeft', { n: days })
+}
+// 代理状态已有单独标记，这里只显示换头重试成功的档位。
+function probeModeText(mode) {
+  if (mode === 'browser') return t('linkmgr.viaBrowser')
+  if (mode === 'light') return t('linkmgr.viaLight')
+  return ''
 }
 
 async function checkAll() {
