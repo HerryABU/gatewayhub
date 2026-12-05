@@ -40,7 +40,8 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 		// 公开接口（读）
 		api.GET("/settings", h.GetSettings)
 		api.GET("/compliance", h.GetCompliance)
-		api.GET("/friend-links", h.ListFriendLinks) // 友链：纯跳转，不经过反向代理
+		api.GET("/friend-links", h.ListFriendLinks)        // 友链：纯跳转，不经过反向代理
+		api.GET("/friend-links/check", h.CheckFriendLinks) // 友链通断/证书探测（只探测已配置链接，60s 缓存）
 
 		// 需完成建站向导后方可访问
 		gated := api.Group("")
@@ -62,7 +63,6 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.POST("/friend-links", h.CreateFriendLink)
 				admin.PUT("/friend-links/:id", h.UpdateFriendLink)
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
-				admin.GET("/friend-links/check", h.CheckFriendLinks) // 连通性探测（带缓存）
 
 				// 路由管理
 				admin.POST("/routes", h.CreateRoute)

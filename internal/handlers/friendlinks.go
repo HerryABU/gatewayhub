@@ -335,8 +335,9 @@ func shortenErr(err error) string {
 	return s
 }
 
-// CheckFriendLinks GET /api/friend-links/check
-// 并发探测所有友链的连通性（带 60s 缓存），返回每条的通断、状态码、耗时。
+// CheckFriendLinks GET /api/friend-links/check（公开只读）
+// 并发探测所有友链的连通性（带 60s 缓存），返回每条的通断、状态码、耗时、证书信息。
+// URL 来自管理员已配置的友链，不接受调用方传入地址，杜绝开放代理/SSRF。
 func (h *Handler) CheckFriendLinks(c *gin.Context) {
 	links := h.friendLinks()
 	results := make([]friendLinkProbe, len(links))

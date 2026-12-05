@@ -127,10 +127,11 @@ foreach ($t in $targets) {
     Write-Host "[$idx/$($targets.Count)] $($t.Desc) " -NoNewline
 
     Push-Location $root
-    # -s 去符号表、-w 去 DWARF 调试信息、-trimpath 去本机绝对路径：
-    # 三者缺一都会把构建机目录结构泄露到发行版里（panic 栈、strings 都能看到）。
+    # -s 去符号表、-w 去 DWARF 调试信息、-buildid= 去 build id、
+    # -trimpath 去本机绝对路径、-buildvcs=false 不写入 VCS 元信息：
+    # 缺项都会把构建机/仓库信息泄露到发行版里（panic 栈、strings 都能看到）。
     # CI 的 release.yml 已带同样参数，本地脚本必须对齐。
-    $buildErr = (go build -trimpath -ldflags="-s -w" -o $outFile . 2>&1)
+    $buildErr = (go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o $outFile . 2>&1)
     $rc = $LASTEXITCODE
     Pop-Location
 

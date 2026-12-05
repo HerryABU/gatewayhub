@@ -158,10 +158,29 @@
             rel="noopener noreferrer"
           >
             <span class="link-avatar">{{ l.name.slice(0, 1).toUpperCase() }}</span>
-            <span class="link-body">
-              <span class="link-name">{{ l.name }}</span>
+            <div class="link-body">
+              <div class="link-top">
+                <span class="link-name">{{ l.name }}</span>
+                <span v-if="linkProbeOf(l)" class="mi-uptime-pct" :class="linkUptimeTone(linkProbeOf(l))">
+                  {{ linkUptimePct(linkProbeOf(l)) }}
+                </span>
+                <span
+                  v-if="linkProbeOf(l) && (linkProbeOf(l).cert_error || linkProbeOf(l).cert_days > 0)"
+                  class="mi-cert"
+                  :class="linkProbeOf(l).cert_error ? 'bad' : (certTone(linkProbeOf(l).cert_days) === 'ok' ? '' : 'warn')"
+                >
+                  {{ linkCertText(linkProbeOf(l)) }}
+                </span>
+              </div>
               <span class="link-desc">{{ l.description || l.url }}</span>
-            </span>
+              <div class="link-chart">
+                <UptimeBar :history="linkHistory(l)" :height="18" />
+                <div class="link-chart-foot">
+                  <span>{{ linkProbeOf(l) ? linkStatusText(linkProbeOf(l)) : t('home.unknown') }}</span>
+                  <span>{{ linkProbeOf(l) ? linkLatencyText(linkProbeOf(l)) : t('home.unknown') }}</span>
+                </div>
+              </div>
+            </div>
             <span class="link-arrow" :title="t('home.externalOpen')">↗</span>
           </a>
         </div>
@@ -235,6 +254,8 @@ import UptimeBar from '../components/UptimeBar.vue'
 const { t, locale } = useI18n()
 const routes = ref([])
 const links = ref([])
+const linkProbes = ref({})
+const linkChecking = ref(false)
 const loading = ref(false)
 const siteName = ref('GatewayHub')
 const intro = ref('')
@@ -242,6 +263,7 @@ const intro = ref('')
 // 前端产物是打进 exe 的，写死版本必然与后端脱节（曾出现页面 v1.5.0、接口 1.6.x）。
 const appVersion = ref(t('app.version'))
 let timer = null
+let linkTimer = null
 
 const authed = computed(() => !!authState.token)
 const locales = SUPPORTED_LOCALES
@@ -292,8 +314,29 @@ async function loadLinks() {
   try {
     // 友链是纯跳转链接，公开可读；不经过任何反向代理路由
     const res = await api.listFriendLinks()
-    if (res.code === 0) links.value = res.data || []
+    if (res.code === 0) {
+      links.value = res.data || []
+      // 与「已开放服务」一样展示通断/证书；检测接口只探测已配置友链，服务端 60s 缓存。
+      loadLinkChecks()
+    }
   } catch (e) {}
+}
+
+async function loadLinkChecks() {
+  if (!links.value.length || linkChecking.value) return
+  linkChecking.value = true
+  try {
+    const res = await api.checkFriendLinks()
+    if (res.code === 0) {
+      const map = {}
+      for (const it of res.data.items || []) map[it.id] = it
+      linkProbes.value = map
+    }
+  } catch (e) {
+    /* 探测失败不影响友链展示 */
+  } finally {
+    linkChecking.value = false
+  }
 }
 
 onMounted(() => {
@@ -301,8 +344,12 @@ onMounted(() => {
   loadLinks()
   load()
   timer = setInterval(load, 10000)
+  linkTimer = setInterval(loadLinkChecks, 60000)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  clearInterval(linkTimer)
+})
 
 const year = new Date().getFullYear()
 const total = computed(() => routes.value.length)
@@ -337,6 +384,36 @@ function uptimeTone(r) {
 // 证书有效期配色：≥30 天绿，<30 天橙，0（不适用）不显示。
 function certTone(days) {
   return days >= 30 ? 'ok' : 'warn'
+}
+
+// ===== 友链状态：与上方「已开放服务」使用同一套绿/红状态条 + 证书徽标 =====
+function linkProbeOf(l) {
+  return linkProbes.value[l.id]
+}
+function linkUptimePct(p) {
+  if (!p) return '—'
+  return p.ok ? '100%' : '0%'
+}
+function linkUptimeTone(p) {
+  if (!p) return 'gray'
+  return p.ok ? 'ok' : 'bad'
+}
+function linkHistory(l) {
+  const p = linkProbeOf(l)
+  if (!p) return []
+  return [{ status: p.ok ? 'healthy' : 'down', latency_ms: p.latency_ms, time: Date.now() }]
+}
+function linkCertText(p) {
+  if (!p) return ''
+  if (p.cert_error) return t('linkmgr.certInvalid')
+  return t('home.certDays', { n: p.cert_days })
+}
+function linkStatusText(p) {
+  return p.ok ? t('linkmgr.reachable') : t('linkmgr.unreachable')
+}
+function linkLatencyText(p) {
+  if (p.ok) return p.latency_ms != null ? p.latency_ms + ' ms' : t('linkmgr.reachable')
+  return p.error || t('linkmgr.unreachable')
 }
 // 最近一次探测距今（参考页右端的 3h ago / 17m ago）。
 function lastCheckAgo(r) {
@@ -551,6 +628,10 @@ function healthText(h) {
   background: color-mix(in srgb, var(--gh-orange) 16%, transparent);
   color: var(--gh-orange); border-color: color-mix(in srgb, var(--gh-orange) 35%, transparent);
 }
+.mi-cert.bad {
+  background: color-mix(in srgb, var(--gh-red) 16%, transparent);
+  color: var(--gh-red); border-color: color-mix(in srgb, var(--gh-red) 35%, transparent);
+}
 .mi-chart { width: 34%; min-width: 180px; flex: none; }
 .mi-chart :deep(.uptime-bar) { width: 100%; }
 .mi-chart-foot {
@@ -558,10 +639,10 @@ function healthText(h) {
   font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gh-text-dim);
 }
 
-/* 友链卡片 */
-.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+/* 友链卡片：与服务监控卡片同一套状态条 + 证书徽标 */
+.link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
 .link-card {
-  display: flex; align-items: center; gap: 13px;
+  display: flex; align-items: flex-start; gap: 13px;
   padding: 16px 18px; text-decoration: none; color: var(--gh-text);
   border: 1px solid var(--gh-border); border-radius: 14px;
   background: linear-gradient(140deg, var(--gh-panel-solid), var(--gh-panel));
@@ -575,10 +656,18 @@ function healthText(h) {
   background: rgba(var(--gh-primary-rgb), 0.12);
   border: 1px solid var(--gh-border-strong);
 }
-.link-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.link-name { font-size: 14px; font-weight: 800; }
+.link-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.link-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.link-name { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-top .mi-cert { margin-left: auto; }
 .link-desc { font-size: 11px; color: var(--gh-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-arrow { color: var(--gh-primary); font-size: 17px; }
+.link-chart { width: 100%; margin-top: 2px; }
+.link-chart :deep(.uptime-bar) { width: 100%; }
+.link-chart-foot {
+  display: flex; justify-content: space-between; gap: 8px; margin-top: 4px;
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gh-text-dim);
+}
+.link-arrow { color: var(--gh-primary); font-size: 17px; flex: none; }
 .empty-note { text-align: center; padding: 34px; color: var(--gh-text-dim); font-size: 13px; border: 1px dashed var(--gh-border); border-radius: 14px; }
 
 /* 全部服务 */
