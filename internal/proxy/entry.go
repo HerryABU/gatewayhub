@@ -13,6 +13,7 @@ import (
 	"gatewayhub/internal/isolation/cookie"
 	"gatewayhub/internal/models"
 	"gatewayhub/internal/proxy/rewrite"
+	"gatewayhub/internal/reversesec"
 	"gatewayhub/internal/target"
 )
 
@@ -143,6 +144,9 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 	}
 	entry.Proxy = &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
+			// CVE-2026-39825 加固：把 query 解析后重编码，确保 Director 看到的
+			// 与真正转发的参数一致；超限/非法转义整串丢弃，杜绝参数走私。
+			req.URL.RawQuery = reversesec.CleanQuery(req.URL.RawQuery)
 			// 记录网关侧原始路径（外链 CSS 相对化需要推算基准目录）
 			req = rewrite.WithGWPath(req, req.URL.Path)
 			// 嵌套链：把对外前缀逐跳累加，最内层据此算出完整链
@@ -179,6 +183,9 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 		},
 		Transport: transport,
 		ModifyResponse: func(resp *http.Response) error {
+			// CVE-2026-78660 / 97047 加固：先清掉上游畸形 framing 头与过量 trailer，
+			// 再做业务改写（改写逻辑随后会重设正确的 Content-Length）。
+			reversesec.SanitizeResponse(resp)
 			var cookies []string
 			if r.CookieHat != "" || sbCfg.Enabled {
 				cookies = resp.Header.Values("Set-Cookie")
@@ -230,6 +237,8 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 	// 子域名模式：前缀在 Host 头里，路径即后端根路径，零重写、零解压，纯透明转发（速度=源站）
 	entry.SubProxy = &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
+			// 同上：query 走私与「零业务重写」无关，协议层必须统一拦截。
+			req.URL.RawQuery = reversesec.CleanQuery(req.URL.RawQuery)
 			applyForwardHeaders(req, p)
 			req.URL.Path = target.JoinPath(p.Root, req.URL.Path)
 			// 会话桥接：官方域名 iframe 入口走这里（零重写），但仍需注入仓库会话。
@@ -253,6 +262,8 @@ func (m *Manager) buildEntry(r models.Route) (*Entry, error) {
 		Transport: transport,
 		// 会话桥接响应侧：只拦 Set-Cookie 存仓库 + 网关域名重下发，不碰 body（零重写不变）。
 		ModifyResponse: func(resp *http.Response) error {
+			// 协议层加固与「零业务重写」不冲突：只清畸形头/过量 trailer。
+			reversesec.SanitizeResponse(resp)
 			if !sbCfg.Enabled {
 				return nil
 			}

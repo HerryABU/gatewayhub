@@ -16,6 +16,7 @@ import (
 	"gatewayhub/internal/isolation/metrics"
 	"gatewayhub/internal/isolation/respond"
 	"gatewayhub/internal/proxy/rewrite"
+	"gatewayhub/internal/reversesec"
 )
 
 // modifyResponse 是响应侧的「修正」：Location、Set-Cookie、可选的字面量改写
@@ -24,6 +25,10 @@ import (
 // 全部使用「请求发出时的配置快照」（st.cfg）而非当前配置：
 // 即使运维在请求飞行途中切换模式，单个请求的处理仍是确定的（NFR-2）。
 func (rt *runtime) modifyResponse(resp *http.Response) error {
+	// CVE-2026-78660 / 97047 加固：先清畸形 framing 头与过量 trailer，
+	// 后面的 Location/Cookie/body 改写才会基于可信的头部集合工作。
+	reversesec.SanitizeResponse(resp)
+
 	cfg := rt.service()
 	cnt := rt.counters
 	if st, ok := stateFrom(resp); ok {
