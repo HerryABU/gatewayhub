@@ -10,6 +10,7 @@
         </div>
       </div>
       <nav class="gh-nav" aria-label="site nav">
+        <a v-if="announcements.length" href="#announcements">{{ t('home.announcements') }}</a>
         <a href="#services">{{ t('home.openServices') }}</a>
         <a href="#links">{{ t('home.friendLinks') }}</a>
         <a v-if="authed" href="#all-services">{{ t('home.allServices') }}</a>
@@ -82,18 +83,46 @@
           <el-button v-if="authed" type="primary" size="large" round @click="$router.push('/dashboard')">
             {{ t('home.enterConsole') }} →
           </el-button>
-          <a class="cta-primary" href="#services">{{ t('home.viewServices') }} ↓</a>
+          <a v-if="announcements.length" class="cta-primary" href="#announcements">{{ t('home.viewAnnouncements') }} ↓</a>
+          <a class="cta-secondary" href="#services">{{ t('home.viewServices') }} ↓</a>
           <a class="cta-secondary" href="#links">{{ t('home.viewLinks') }} ↗</a>
         </div>
       </div>
     </section>
 
     <main class="main">
+      <!-- ============ 00 网站公告（已发布，Markdown 渲染） ============ -->
+      <section v-if="announcements.length" id="announcements" class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-index">01 / ANNOUNCEMENTS</div>
+            <h2 class="section-title">{{ t('home.announcements') }} <span class="count-chip">{{ announcements.length }}</span></h2>
+          </div>
+        </div>
+        <div class="ann-list">
+          <div
+            v-for="a in announcements"
+            :key="a.id"
+            class="ann-card"
+            data-testid="announcement"
+            @click="openAnnouncement(a)"
+          >
+            <div class="ann-card-top">
+              <span v-if="a.pinned" class="ann-pinned">📌 {{ t('announcement.pinned') }}</span>
+              <span class="ann-card-title">{{ a.title }}</span>
+              <span class="ann-card-time">{{ formatTime(a.created_at) }}</span>
+            </div>
+            <p v-if="a.summary" class="ann-card-summary">{{ a.summary }}</p>
+            <span class="ann-card-more">{{ t('announcement.readMore') }} →</span>
+          </div>
+        </div>
+      </section>
+
       <!-- ============ 01 已开放服务 ============ -->
       <section id="services" class="section">
         <div class="section-head">
           <div>
-            <div class="section-index">01 / SERVICES</div>
+            <div class="section-index">02 / SERVICES</div>
             <h2 class="section-title">{{ t('home.openServices') }} <span class="count-chip">{{ openRoutes.length }}</span></h2>
           </div>
           <div v-if="authed" class="section-tools">
@@ -141,7 +170,7 @@
       <section id="links" class="section">
         <div class="section-head">
           <div>
-            <div class="section-index">02 / FRIEND LINKS</div>
+            <div class="section-index">03 / FRIEND LINKS</div>
             <h2 class="section-title">{{ t('home.friendLinks') }}</h2>
           </div>
           <span class="section-hint">{{ t('home.friendLinksHint') }}</span>
@@ -197,7 +226,7 @@
       <section v-if="authed" id="all-services" class="section panel-section">
         <div class="section-head">
           <div>
-            <div class="section-index">03 / OVERVIEW</div>
+            <div class="section-index">04 / OVERVIEW</div>
             <h2 class="section-title">{{ t('home.serviceList') }}</h2>
           </div>
         </div>
@@ -241,6 +270,15 @@
       </footer>
     </main>
 
+    <!-- 公告全文弹窗：腾讯 Cherry Markdown 引擎渲染 -->
+    <el-dialog v-model="annDialog" :title="currentAnnouncement.title || ''" width="820px" top="6vh">
+      <div class="ann-dialog-meta">
+        <span v-if="currentAnnouncement.pinned" class="ann-pinned">📌 {{ t('announcement.pinned') }}</span>
+        <span>{{ t('announcement.publishedAt') }} {{ formatTime(currentAnnouncement.created_at) }}</span>
+      </div>
+      <MarkdownView :content="currentAnnouncement.content || ''" />
+    </el-dialog>
+
   </div>
 </template>
 
@@ -254,9 +292,13 @@ import { SUPPORTED_LOCALES, setLocale } from '../i18n'
 import { theme, toggleTheme } from '../theme'
 import { basePath, joinBase } from '../base'
 import UptimeBar from '../components/UptimeBar.vue'
+import MarkdownView from '../components/MarkdownView.vue'
 
 const { t, locale } = useI18n()
 const routes = ref([])
+const announcements = ref([])
+const annDialog = ref(false)
+const currentAnnouncement = ref({})
 const links = ref([])
 const linkProbes = ref({})
 const linkChecking = ref(false)
@@ -314,6 +356,28 @@ async function loadSite() {
   } catch (e) {}
 }
 
+async function loadAnnouncements() {
+  try {
+    const res = await api.listAnnouncements()
+    if (res.code === 0) announcements.value = res.data || []
+  } catch (e) {
+    /* 公告加载失败不影响服务看板 */
+  }
+}
+
+function openAnnouncement(a) {
+  currentAnnouncement.value = a
+  annDialog.value = true
+}
+
+function formatTime(v) {
+  if (!v) return ''
+  const d = new Date(v)
+  if (isNaN(d.getTime())) return String(v).slice(0, 10)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 async function loadLinks() {
   try {
     // 友链是纯跳转链接，公开可读；不经过任何反向代理路由
@@ -345,6 +409,7 @@ async function loadLinkChecks() {
 
 onMounted(() => {
   loadSite()
+  loadAnnouncements()
   loadLinks()
   load()
   timer = setInterval(load, 10000)
@@ -647,6 +712,31 @@ function healthText(h) {
   display: flex; justify-content: space-between; margin-top: 4px;
   font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gh-text-dim);
 }
+
+/* 公告板卡片 */
+.ann-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.ann-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 18px; cursor: pointer;
+  border: 1px solid var(--gh-border); border-radius: 14px;
+  background: linear-gradient(140deg, var(--gh-panel-solid), var(--gh-panel));
+  transition: 0.25s;
+}
+.ann-card:hover { border-color: var(--gh-border-strong); box-shadow: var(--gh-glow-strong); transform: translateY(-3px); }
+.ann-card-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ann-pinned {
+  font-size: 10px; padding: 2px 8px; border-radius: 6px; flex: none;
+  color: var(--gh-primary); background: rgba(var(--gh-primary-rgb), 0.12);
+  border: 1px solid var(--gh-border-strong);
+}
+.ann-card-title { font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ann-card-time { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gh-text-dim); flex: none; }
+.ann-card-summary {
+  margin: 0; font-size: 12px; line-height: 1.7; color: var(--gh-text-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ann-card-more { font-size: 11px; font-weight: 600; color: var(--gh-primary); }
+.ann-dialog-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--gh-text-dim); margin-bottom: 14px; }
 
 /* 友链卡片：与服务监控卡片同一套状态条 + 证书徽标 */
 .link-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }

@@ -39,6 +39,13 @@ export default {
   updateFriendLink: (id, data) => api.put(`/friend-links/${encodeURIComponent(id)}`, data),
   deleteFriendLink: (id) => api.delete(`/friend-links/${encodeURIComponent(id)}`),
   checkFriendLinks: () => api.get('/friend-links/check', { timeout: 60000 }),
+  // 网站公告板（Markdown）：列表公开（管理员可见草稿），增删改需管理员
+  listAnnouncements: () => api.get('/announcements'),
+  getAnnouncement: (id) => api.get(`/announcements/${id}`),
+  createAnnouncement: (data) => api.post('/announcements', data),
+  updateAnnouncement: (id, data) => api.put(`/announcements/${id}`, data),
+  patchAnnouncement: (id, data) => api.patch(`/announcements/${id}`, data),
+  deleteAnnouncement: (id) => api.delete(`/announcements/${id}`),
   // 路由
   listRoutes: () => api.get('/routes'),
   createRoute: (data) => api.post('/routes', data),

@@ -60,6 +60,18 @@ type Route struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// Announcement 网站公告表（Markdown 原文存库，由前端 cherry-markdown 编辑器/渲染器处理）
+type Announcement struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Title     string    `gorm:"size:200;not null" json:"title"`
+	Content   string    `gorm:"type:mediumtext;not null" json:"content"`
+	Summary   string    `gorm:"size:300;default:''" json:"summary"` // 留空时由服务端从 Markdown 正文生成
+	Pinned    bool      `gorm:"default:false" json:"pinned"`        // 置顶
+	Published bool      `gorm:"default:false" json:"published"`     // 发布状态：草稿不对外可见
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // AccessLog 访问日志表
 type AccessLog struct {
 	ID           uint64 `gorm:"primaryKey" json:"id"`

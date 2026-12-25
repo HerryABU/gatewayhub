@@ -38,3 +38,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Cherry Markdown（腾讯樱桃）
+
+- **用途**：网站公告板的 Markdown 编辑器与渲染器（管理端 `Cherry` 双栏编辑器，访客端 `CherryEngine` 纯渲染引擎）。
+- **项目地址**：https://github.com/Tencent/cherry-markdown
+- **许可证**：Apache License 2.0
+- **版权**：Copyright (c) Tencent / Cherry Oteam
+
+Apache-2.0 许可全文见：https://www.apache.org/licenses/LICENSE-2.0
+
+## DOMPurify
+
+- **用途**：公告 Markdown 渲染结果的二次 XSS 净化（Cherry Markdown 亦内置依赖）。
+- **项目地址**：https://github.com/cure53/DOMPurify
+- **许可证**：Apache License 2.0
+- **版权**：Copyright (c) Dr.-Ing. Mario Heiderich, Cure53

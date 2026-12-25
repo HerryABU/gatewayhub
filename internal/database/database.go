@@ -64,6 +64,7 @@ func Init(cfg *config.DatabaseConfig) (*gorm.DB, error) {
 		&models.IPRule{},
 		&models.APIRule{},
 		&models.BackupRecord{},
+		&models.Announcement{},
 	); err != nil {
 		return nil, fmt.Errorf("auto migrate: %w", err)
 	}
@@ -71,10 +72,30 @@ func Init(cfg *config.DatabaseConfig) (*gorm.DB, error) {
 	return db, nil
 }
 
-// SeedDemo 写入示例路由（建站向导完成后调用，幂等）。
+// SeedDemo 写入示例路由与首条公告（建站向导完成后调用，幂等）。
 // 注：不再生成演示访问日志——统计/地图页只展示真实流量，避免"测试数据"污染。
 func SeedDemo(db *gorm.DB) error {
-	return seedRoutes(db)
+	if err := seedRoutes(db); err != nil {
+		return err
+	}
+	return seedAnnouncements(db)
+}
+
+// seedAnnouncements 仅在公告表为空时写入一条可立即体验 Markdown 渲染的示例公告，
+// 管理员可在控制台直接编辑或删除，不影响后续真实公告。
+func seedAnnouncements(db *gorm.DB) error {
+	var count int64
+	db.Model(&models.Announcement{}).Count(&count)
+	if count > 0 {
+		return nil
+	}
+	return db.Create(&models.Announcement{
+		Title:     "欢迎使用 GatewayHub 网站公告板",
+		Content:   "这里是站点公告板，支持 **Markdown** 排版，由腾讯 [Cherry Markdown](https://github.com/Tencent/cherry-markdown) 提供编辑与渲染。\n\n- 管理员可在控制台「📢 公告管理」中撰写、置顶、发布或撤回公告\n- 访客首页可查看已发布公告并展开阅读全文\n- 支持标题、列表、表格、代码块、引用等常用语法\n\n> 提示：这条示例公告可直接编辑或删除。",
+		Summary:   "站点公告板已启用，支持 Markdown 排版与置顶发布，可在控制台直接管理。",
+		Pinned:    true,
+		Published: true,
+	}).Error
 }
 
 func seedRoutes(db *gorm.DB) error {

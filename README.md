@@ -55,6 +55,13 @@
 - **SDK 内部路径兜底**：某些 SDK（字节 ttwid 等）用原生 fetch 发根相对路径（`/ttwid/check/`），绕过 shim hook 打到网关根 404。NoRoute 增加同源 Referer 回退：Referer 指向已启用路由时，自动补该前缀再转发。
 - `GET /api/routes` 按身份返回：访客（无 JWT）只能拿到 active 路由且 `target` 置空，管理员拿到全部（含 inactive 与 target）——前端隐藏与接口收敛一致，避免访客从接口读到停用服务/后端拓扑
 
+### 网站公告板（Markdown）
+- **访客公告板**：访客首页展示已发布公告（置顶优先、按时间倒序），点击卡片弹窗阅读全文；草稿对访客完全不可见（接口层按 JWT 身份收敛，与 `/api/routes` 一致）
+- **腾讯 Cherry Markdown**：管理端使用 [Cherry Markdown](https://github.com/Tencent/cherry-markdown) 双栏编辑器（工具栏、实时预览、目录、快捷键），访客端使用其纯渲染引擎 `CherryEngine`
+- **安全**：`htmlBlackList: '*'` 禁用公告中的原始 HTML 标签，渲染结果再经 DOMPurify 二次净化，防 XSS；公告正文存 Markdown 原文，不存 HTML
+- **管理体验**：控制台「📢 公告管理」支持新增/编辑/删除、置顶切换、发布/撤回草稿、列表摘要（留空自动从正文提取）、渲染预览；首次建站后内置一条可编辑/删除的示例公告
+- 中英文双语、浅色/深色主题自适应
+
 ### 路径隔离网关（显式配置 · 可降级）
 - **首段路由**：`/{服务名}/...` 精确匹配 `isolation.yaml` 中声明的服务，未命中直接 404（不猜测归属）
 - **三种模式**：`pass-through`（后端自己认前缀）/ `strip`（剥离前缀，可改 HTML-CSS 字面量）/ `isolated`（仅头层修正，**响应体一个字节都不改**）
@@ -307,6 +314,7 @@ gatewayhub/
 | 认证 | `POST /api/auth/login` `POST /api/auth/refresh` `PUT /api/auth/password` |
 | 路由 | `GET/POST /api/routes` `PUT/DELETE /api/routes/:prefix` `PATCH .../status` |
 | 友链 | `GET /api/friend-links`（公开） `POST /api/friend-links` `PUT/DELETE /api/friend-links/:id`（管理员） |
+| 网站公告板 | `GET /api/announcements` `GET /api/announcements/:id`（访客仅已发布，管理员含草稿） `POST /api/announcements` `PUT/PATCH/DELETE /api/announcements/:id`（管理员） |
 | 统计 | `/api/stats/overview` `/api/stats/routes` `/api/stats/trend` `/api/stats/geo` `/api/stats/cleanup` |
 | 健康 | `GET /api/health` `POST /api/health/check` |
 | 安全 | `/api/security/ips` `/api/security/apis` |

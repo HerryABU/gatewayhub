@@ -52,6 +52,9 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 			// 路由列表对访客开放（主页展示），但需识别身份以过滤停用路由/后端地址。
 			// optionalAuth 解析成功注入 username，失败也放行（返回访客视角）。
 			gated.GET("/routes", optionalAuth(h.Cfg.JWT.Secret), h.ListRoutes)
+			// 公告板：访客只读已发布公告，管理员可见草稿（按身份返回，与 /routes 一致）
+			gated.GET("/announcements", optionalAuth(h.Cfg.JWT.Secret), h.ListAnnouncements)
+			gated.GET("/announcements/:id", optionalAuth(h.Cfg.JWT.Secret), h.GetAnnouncement)
 
 			admin := gated.Group("")
 			admin.Use(jwtAuth(h.Cfg.JWT.Secret))
@@ -63,6 +66,12 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.POST("/friend-links", h.CreateFriendLink)
 				admin.PUT("/friend-links/:id", h.UpdateFriendLink)
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
+
+				// 网站公告板（Markdown 原文，由 cherry-markdown 渲染）
+				admin.POST("/announcements", h.CreateAnnouncement)
+				admin.PUT("/announcements/:id", h.UpdateAnnouncement)
+				admin.PATCH("/announcements/:id", h.PatchAnnouncement)
+				admin.DELETE("/announcements/:id", h.DeleteAnnouncement)
 
 				// 路由管理
 				admin.POST("/routes", h.CreateRoute)
