@@ -7,6 +7,8 @@ server:
     # 自指/嵌套链式转发的跳数上限：target 指向网关自身时，来回超过这个跳数就返回 508，
     # 避免配错的自指变成无限请求生成器。<=0 用默认值 5。
     max_hops: 5
+    # 统一网关 HTTPS 监听端口；0=不额外监听。>0 时从统一配置的证书文件加载 SNI 证书
+    tls_port: 0
 database:
     driver: sqlite
     dsn: data/gateway.db
@@ -67,3 +69,11 @@ isolation:
     watch_interval: 5
     audit_file: logs/isolation-audit.log
     trust_proxies: false
+updater:
+    enabled: true
+    auto_check: true
+    auto_update: false
+    interval_hours: 6
+    repo: HerryABU/gatewayhub
+    api_base: https://api.github.com
+    require_sha256: false

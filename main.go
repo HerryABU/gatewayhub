@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -31,6 +32,9 @@ import (
 	"gatewayhub/internal/router"
 	"gatewayhub/internal/security"
 	"gatewayhub/internal/stats"
+	"gatewayhub/internal/unified"
+	"gatewayhub/internal/updater"
+	"gatewayhub/internal/version"
 )
 
 //go:embed all:web/dist
@@ -52,6 +56,22 @@ func main() {
 	// Go 的 flag 包对裸 -pwd（string flag 无值）会直接报错退出，
 	// 先把裸 -pwd 改写成哨兵值，flag 解析后才认得出来走交互输入。
 	rewriteBarePwdFlag(os.Args[1:])
+	// 统一网关 CLI / CUI / TUI 离线入口（无需 WebUI；Web 常驻进程自动热加载）
+	if len(os.Args) > 1 && (strings.EqualFold(os.Args[1], "unified") || strings.EqualFold(os.Args[1], "ngx")) {
+		if err := runUnifiedCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "错误:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// GitHub Release 自更新离线命令
+	if len(os.Args) > 1 && strings.EqualFold(os.Args[1], "update") {
+		if err := runUpdateCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "错误:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	flag.Parse()
 
 	// 离线运维命令：不启 HTTP 服务、不触发后台任务，执行完直接退出。
@@ -191,10 +211,27 @@ func main() {
 		backupMgr.Start()
 	}
 
+	// 统一网关引擎（Nginx / Caddy / Traefik）：配置存库，CLI/CUI/TUI 修改后自动热加载
+	uniEngine := unified.NewEngine(db)
+	defer uniEngine.Stop()
+
+	// 自动更新管理器（GitHub Releases）；自动安装后触发优雅重启
+	restartCh := make(chan struct{}, 1)
+	upd := updater.New(cfg.Updater, version.Version)
+	upd.SetOnUpdated(func() {
+		select {
+		case restartCh <- struct{}{}:
+		default:
+		}
+	})
+	upd.StartAuto()
+	defer upd.Stop()
+
 	h := &handlers.Handler{
 		DB: db, Cfg: cfg, ConfigPath: *configPath,
 		Proxy: proxyMgr, Health: checker, Geo: geoResolver, Stats: writer,
-		Security: secMgr, Backup: backupMgr, Iso: isoEngine,
+		Security: secMgr, Backup: backupMgr, Iso: isoEngine, Unified: uniEngine,
+		Updater: upd,
 	}
 
 	// 已完成后建站向导则补齐演示数据（幂等）
@@ -215,6 +252,18 @@ func main() {
 		proxyMgr.SetLeakMode(cfg.Security.LeakGuard)
 	}
 	engine := router.Setup(h, sub)
+
+	if uniEngine.Enabled() {
+		p := uniEngine.Profile()
+		log.Printf("统一网关引擎已启用：%s", p.SimpleSummary())
+	}
+	if cfg.Server.TLSPort > 0 && uniEngine.TLSConfig() != nil {
+		go func() {
+			if err := uniEngine.StartTLS(fmt.Sprintf(":%d", cfg.Server.TLSPort), engine); err != nil {
+				log.Printf("[unified] HTTPS 监听退出: %v", err)
+			}
+		}()
+	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	srv := &http.Server{
@@ -237,7 +286,11 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
+	select {
+	case <-quit:
+	case <-restartCh:
+		log.Println("[updater] 自动更新已安装，准备优雅重启")
+	}
 
 	log.Println("正在优雅关闭...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -251,6 +304,16 @@ func main() {
 	}
 	if isoWatcher != nil {
 		isoWatcher.Stop()
+	}
+	// 若已安装新版本，拉起新进程并退出当前进程（Web 常驻不中断）
+	if upd.Status().RestartPending {
+		log.Println("[updater] 正在拉起新版本进程...")
+		if err := upd.Restart(); err != nil {
+			log.Printf("[updater] 重启失败（请手动运行新版本）: %v", err)
+		} else if runtime.GOOS != "windows" {
+			return
+		}
+		os.Exit(0)
 	}
 	log.Println("已退出")
 }

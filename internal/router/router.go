@@ -67,6 +67,13 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.PUT("/friend-links/:id", h.UpdateFriendLink)
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
 
+				// 自动更新（GitHub Releases）
+				admin.GET("/updater/status", h.UpdaterStatus)
+				admin.POST("/updater/check", h.UpdaterCheck)
+				admin.POST("/updater/install", h.UpdaterInstall)
+				admin.POST("/updater/restart", h.UpdaterRestart)
+				admin.POST("/updater/rollback", h.UpdaterRollback)
+
 				// 网站公告板（Markdown 原文，由 cherry-markdown 渲染）
 				admin.POST("/announcements", h.CreateAnnouncement)
 				admin.PUT("/announcements/:id", h.UpdateAnnouncement)
@@ -106,6 +113,16 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.GET("/migrate/info", h.MigrateInfo)
 				admin.POST("/migrate/test", h.MigrateTest)
 				admin.POST("/migrate/run", h.MigrateRun)
+
+				// 统一网关引擎：Nginx / Caddy / Traefik 语法翻译 + 傻瓜式配置 + 热加载
+				admin.GET("/unified/status", h.UnifiedStatus)
+				admin.GET("/unified/profile", h.UnifiedProfile)
+				admin.POST("/unified/parse", h.UnifiedParse)
+				admin.POST("/unified/apply", h.UnifiedApply)
+				admin.POST("/unified/deactivate", h.UnifiedDeactivate)
+				admin.GET("/unified/list", h.UnifiedList)
+				admin.POST("/unified/activate/:id", h.UnifiedActivate)
+				admin.GET("/unified/export", h.UnifiedExport)
 
 				// 路径隔离网关：配置/状态/指标/降级/热加载/审计
 				iso := isohandlers.New(h.Iso, h.Cfg.Isolation.File)
@@ -180,9 +197,14 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 		serveSPA(c, dist, fileServer)
 	})
 
-	// 外层包装：在 Gin 路由匹配之前智能剥离「子路径部署前缀」（详见 stripDeployPrefix）
+	// 外层包装：先交给统一网关引擎（Nginx/Caddy/Traefik 语法翻译后的配置），
+	// 未命中时再进入 GatewayHub 原生链路（子路径部署前缀剥离 → Gin → 反代 → SPA）。
 	var engine http.Handler = r
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if h.Unified != nil && h.Unified.Match(req) {
+			h.Unified.ServeHTTP(w, req)
+			return
+		}
 		if p := stripDeployPrefix(req.URL.Path, req.Host, h); p != req.URL.Path {
 			req.URL.Path = p
 			req.URL.RawPath = ""

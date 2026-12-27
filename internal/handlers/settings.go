@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"gatewayhub/internal/models"
+	"gatewayhub/internal/version"
 )
 
 // getSetting 读取系统设置
@@ -45,7 +46,7 @@ func (h *Handler) GetSettings(c *gin.Context) {
 		"language":   h.getSetting("language"),
 		"configured": h.IsConfigured(),
 		"db_driver":  h.Cfg.Database.Driver,
-		"version":    "1.7.40",
+		"version":    version.Version,
 	})
 }
 

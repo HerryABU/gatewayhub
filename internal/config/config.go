@@ -17,11 +17,26 @@ type ServerConfig struct {
 	// MaxHops 限制「target 指向网关自身」时的链式转发深度（自指与嵌套）。
 	// 超过即返回 508，避免配错的自指把进程拖进请求生成器。<=0 用默认值 5。
 	MaxHops int `yaml:"max_hops"`
+	// TLSPort 统一网关 HTTPS 监听端口；0 表示不额外开启 HTTPS 监听。
+	// 启用后从统一配置的 ssl_certificate / ssl_certificate_key 加载证书（SNI）。
+	TLSPort int `yaml:"tls_port"`
 }
 
 type DatabaseConfig struct {
 	Driver string `yaml:"driver"`
 	DSN    string `yaml:"dsn"`
+}
+
+// UpdaterConfig 自动更新（从 GitHub Releases 拉取当前平台最新单文件二进制）
+type UpdaterConfig struct {
+	Enabled       bool   `yaml:"enabled"`        // 启动后台自动检查
+	AutoCheck     bool   `yaml:"auto_check"`     // 启动时立即检查一次
+	AutoUpdate    bool   `yaml:"auto_update"`    // 发现新版本时自动下载、替换并重启
+	IntervalHours int    `yaml:"interval_hours"` // 检查周期（小时），默认 6
+	Repo          string `yaml:"repo"`           // owner/repo，默认 HerryABU/gatewayhub
+	Token         string `yaml:"token"`          // GitHub Token（可选，也可用 GITHUB_TOKEN 环境变量）
+	APIBase       string `yaml:"api_base"`       // API 根地址（默认 https://api.github.com，可指向镜像）
+	RequireSHA256 bool   `yaml:"require_sha256"` // 要求 Release 提供 sha256 校验值，否则拒绝安装
 }
 
 type JWTConfig struct {
@@ -127,6 +142,7 @@ type Config struct {
 	Backup      BackupConfig    `yaml:"backup"`
 	Setup       SetupConfig     `yaml:"setup"`
 	Isolation   IsolationConfig `yaml:"isolation"`
+	Updater     UpdaterConfig   `yaml:"updater"`
 }
 
 func Default() *Config {
@@ -192,6 +208,14 @@ func Default() *Config {
 			Retain:   30,
 		},
 		Setup: SetupConfig{AllowRemote: false},
+		Updater: UpdaterConfig{
+			Enabled:       true,
+			AutoCheck:     true,
+			AutoUpdate:    false,
+			IntervalHours: 6,
+			Repo:          "HerryABU/gatewayhub",
+			APIBase:       "https://api.github.com",
+		},
 		Isolation: IsolationConfig{
 			Enabled:       true,
 			File:          "isolation.yaml",

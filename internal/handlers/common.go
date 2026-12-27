@@ -14,6 +14,8 @@ import (
 	"gatewayhub/internal/proxy"
 	"gatewayhub/internal/security"
 	"gatewayhub/internal/stats"
+	"gatewayhub/internal/unified"
+	"gatewayhub/internal/updater"
 )
 
 // Handler 聚合各依赖，供所有 handler 使用
@@ -29,6 +31,10 @@ type Handler struct {
 	Backup     *backup.Manager
 	// Iso 是路径隔离网关引擎（未启用时为 nil，路由逻辑自动跳过）
 	Iso *isoengine.Engine
+	// Unified 是 Nginx / Caddy / Traefik 统一配置引擎（Web 常驻，CLI/CUI/TUI 共享）
+	Unified *unified.Engine
+	// Updater 是 GitHub Release 自动更新管理器
+	Updater *updater.Manager
 }
 
 func (h *Handler) ok(c *gin.Context, data interface{}) {

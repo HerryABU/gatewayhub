@@ -60,6 +60,18 @@ type Route struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// UnifiedProfile 统一网关配置（Nginx / Caddy / Traefik 语法翻译后的傻瓜式配置）
+type UnifiedProfile struct {
+	ID           uint      `gorm:"primaryKey" json:"id"`
+	Name         string    `gorm:"size:100;not null;default:default" json:"name"`
+	SourceFormat string    `gorm:"size:32;default:''" json:"source_format"` // nginx / caddy / traefik / manual
+	Source       string    `gorm:"type:mediumtext" json:"source"`           // 原始导入语法（便于回溯）
+	Config       string    `gorm:"type:mediumtext;not null" json:"config"`  // 傻瓜式 Profile JSON
+	Enabled      bool      `gorm:"default:false" json:"enabled"`           // 只有启用才接管请求
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 // Announcement 网站公告表（Markdown 原文存库，由前端 cherry-markdown 编辑器/渲染器处理）
 type Announcement struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`

@@ -89,5 +89,20 @@ export default {
   isolationMetrics: () => api.get('/isolation/metrics'),
   isolationAudit: (limit = 50) => api.get('/isolation/audit', { params: { limit } }),
   setIsolationMode: (name, mode) => api.patch(`/isolation/services/${encodeURIComponent(name)}/mode`, { mode }),
-  isolationReload: () => api.post('/isolation/reload')
+  isolationReload: () => api.post('/isolation/reload'),
+  // 统一网关引擎（Nginx / Caddy / Traefik 语法兼容）
+  unifiedStatus: () => api.get('/unified/status'),
+  unifiedProfile: () => api.get('/unified/profile'),
+  unifiedParse: (data) => api.post('/unified/parse', data, { timeout: 60000 }),
+  unifiedApply: (data) => api.post('/unified/apply', data, { timeout: 60000 }),
+  unifiedDeactivate: () => api.post('/unified/deactivate'),
+  unifiedList: () => api.get('/unified/list'),
+  unifiedActivate: (id) => api.post(`/unified/activate/${id}`),
+  unifiedExport: (format = 'nginx', id = '') => api.get('/unified/export', { params: { format, id } }),
+  // GitHub Release 自动更新
+  updaterStatus: () => api.get('/updater/status'),
+  updaterCheck: () => api.post('/updater/check', {}, { timeout: 60000 }),
+  updaterInstall: (data = {}) => api.post('/updater/install', data, { timeout: 600000 }),
+  updaterRestart: () => api.post('/updater/restart'),
+  updaterRollback: () => api.post('/updater/rollback')
 }

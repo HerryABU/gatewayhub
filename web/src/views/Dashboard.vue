@@ -70,6 +70,8 @@
 
       <main class="console-body">
         <RouteManage v-show="activeTab === 'routes'" />
+        <Unified v-show="activeTab === 'unified'" />
+        <Updater v-show="activeTab === 'updater'" />
         <FriendLinks v-show="activeTab === 'links'" />
         <Announcements v-show="activeTab === 'announcements'" />
         <Isolation v-show="activeTab === 'isolation'" />
@@ -120,6 +122,8 @@ import { authState, clearAuth } from '../store'
 import { SUPPORTED_LOCALES, setLocale } from '../i18n'
 import { theme, toggleTheme } from '../theme'
 import RouteManage from './RouteManage.vue'
+import Unified from './Unified.vue'
+import Updater from './Updater.vue'
 import FriendLinks from './FriendLinks.vue'
 import Announcements from './Announcements.vue'
 import Isolation from './Isolation.vue'
@@ -145,6 +149,8 @@ const locales = SUPPORTED_LOCALES
 
 const navItems = computed(() => [
   { key: 'routes', icon: '📋', label: t('nav.routes'), sub: t('route.hotReload') },
+  { key: 'unified', icon: '🧠', label: t('nav.unified'), sub: t('unified.title') },
+  { key: 'updater', icon: '⬆️', label: t('nav.updater'), sub: t('updater.sub') },
   { key: 'links', icon: '🔗', label: t('nav.friendLinks'), sub: t('linkmgr.hint') },
   { key: 'announcements', icon: '📢', label: t('nav.announcements'), sub: t('announcement.poweredBy') },
   { key: 'isolation', icon: '🧩', label: t('nav.isolation'), sub: t('isolation.serviceList') },
