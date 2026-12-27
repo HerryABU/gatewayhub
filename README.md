@@ -1,7 +1,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go" alt="Go">
   <img src="https://img.shields.io/badge/Vue-3.4-4FC08D?style=flat&logo=vuedotjs" alt="Vue">
-  <img src="https://img.shields.io/badge/version-1.7.40-4F46E5?style=flat" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.8.40-4F46E5?style=flat" alt="Version">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue?style=flat" alt="Platform">
   <img src="https://img.shields.io/badge/license-AGPL%20v3-blue.svg" alt="License">
 </p>
@@ -16,7 +16,7 @@
 [![CI](https://github.com/HerryABU/gatewayhub/actions/workflows/ci.yml/badge.svg)](https://github.com/HerryABU/gatewayhub/actions/workflows/ci.yml)
 [![Release](https://github.com/HerryABU/gatewayhub/actions/workflows/release.yml/badge.svg)](https://github.com/HerryABU/gatewayhub/actions/workflows/release.yml)
 
-> 开源协议：GNU AGPL-3.0 · 后端 Go 1.26.12+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.7.40**
+> 开源协议：GNU AGPL-3.0 · 后端 Go 1.26.12+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.8.40**
 
 ---
 
@@ -53,6 +53,16 @@
 - 🔗 **纯跳转友链**（不创建代理路由，含连通性检测与证书有效期）
 - 📢 **网站公告板**（腾讯 Cherry Markdown 编辑器与渲染器、置顶/草稿、访客权限收敛）
 - 🔒 **访客态权限收敛**（后台入口收敛到 `/login`、后端地址仅管理员可见）
+
+### 统一网关引擎（Nginx / Caddy / Traefik 语法兼容）
+- 🧠 **三语法吞并**：`nginx.conf` / `Caddyfile` / Traefik YAML·TOML·Docker labels 自动识别并翻译为同一份傻瓜式配置，纯 Go 运行时直接执行，无需外部 nginx / caddy / traefik 进程
+- ⚖️ **完整转发能力**：Host/路径/正则/方法匹配、四策略负载均衡（轮询/加权/最少连接/IP 哈希）、被动熔断 + 主动健康检查 + backup、路径改写、重定向、静态站点与 SPA `try_files`、gzip、基础认证、令牌桶限流、IP 黑白名单、CORS、请求体上限、SNI 证书监听
+- 🖥️ **Web / CLI / CUI / TUI 全形态**：Web 控制台常驻，终端 `gatewayhub unified ...` 与 `tui` / `cui` 改配置后 2 秒内自动热加载；可反向导出为三种语法
+- 详见 [docs/unified-gateway.md](docs/unified-gateway.md)
+
+### GitHub Release 自动更新
+- ⬆️ **自更新**：从 GitHub 拉取当前平台最新单文件二进制，SHA256 校验后备份替换并优雅重启；Web / CLI / CUI / TUI 全形态可操作，支持后台周期检查与一键回滚
+- 详见 [docs/auto-update.md](docs/auto-update.md)
 
 ### 路径隔离网关
 - 🧱 **显式声明服务表**（`isolation.yaml`，首段精确匹配、三种模式、Cookie 帽子、熔断降级、越界归因、自环守卫）
@@ -110,6 +120,8 @@ go build -o gatewayhub .
 | 目录结构 / 分层约定 / 请求处理链 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | 本地开发 / 构建 / 测试 / 发版 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | 路径隔离网关部署与运维 | [docs/isolation-gateway.md](docs/isolation-gateway.md) |
+| Nginx / Caddy / Traefik 语法兼容与 CLI/CUI/TUI | [docs/unified-gateway.md](docs/unified-gateway.md) |
+| GitHub Release 自动更新与回滚 | [docs/auto-update.md](docs/auto-update.md) |
 | 立项需求规格说明书 | [需求.md](需求.md) |
 
 ---
