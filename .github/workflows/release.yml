@@ -3,7 +3,7 @@ name: Release
 # 两种触发方式：
 #   1) push tag v*        —— 常规发布
 #   2) workflow_dispatch  —— 在 Actions 页面点「Run workflow」，
-#      可自动创建并推送 tag（版本号留空则读 internal/handlers/settings.go）
+#      可自动创建并推送 tag（版本号留空则读 internal/version/version.go）
 #
 # 注意：用 GITHUB_TOKEN 推送 tag 不会再触发新 workflow（GitHub 防止递归），
 # 所以打 tag 与构建发布放在同一个 workflow 内完成。
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不含 v，如 1.7.30）。留空则读取 internal/handlers/settings.go'
+        description: '版本号（不含 v，如 1.8.40）。留空则读取 internal/version/version.go'
         required: false
         default: ''
       create_tag:
@@ -49,10 +49,13 @@ jobs:
         id: v
         run: |
           set -euo pipefail
-          CODE_VER=$(sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p' internal/handlers/settings.go | head -1)
-          echo "settings.go 中的版本号: ${CODE_VER:-<空>}"
+          CODE_VER=$(sed -n 's/.*const Version = "\([^"]*\)".*/\1/p' internal/version/version.go | head -1)
           if [ -z "$CODE_VER" ]; then
-            echo "::error::未能从 internal/handlers/settings.go 解析到 version"
+            CODE_VER=$(sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p' internal/handlers/settings.go | head -1)
+          fi
+          echo "代码中的版本号: ${CODE_VER:-<空>}"
+          if [ -z "$CODE_VER" ]; then
+            echo "::error::未能从 internal/version/version.go 解析到 Version"
             exit 1
           fi
 
@@ -66,7 +69,7 @@ jobs:
           fi
 
           if [ "$VER" != "$CODE_VER" ]; then
-            echo "::error::版本号不一致：$SRC 给出 $VER，代码里是 $CODE_VER。请先同步 settings.go 与 README。"
+            echo "::error::版本号不一致：$SRC 给出 $VER，代码里是 $CODE_VER。请先同步 version.go 与 README。"
             exit 1
           fi
 
