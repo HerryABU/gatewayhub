@@ -12,6 +12,7 @@ import (
 	"gatewayhub/internal/health"
 	isoengine "gatewayhub/internal/isolation/engine"
 	"gatewayhub/internal/proxy"
+	"gatewayhub/internal/projects"
 	"gatewayhub/internal/security"
 	"gatewayhub/internal/stats"
 	"gatewayhub/internal/unified"
@@ -35,6 +36,8 @@ type Handler struct {
 	Unified *unified.Engine
 	// Updater 是 GitHub Release 自动更新管理器
 	Updater *updater.Manager
+	// Projects 是宝塔式傻瓜项目配置服务
+	Projects *projects.Service
 }
 
 func (h *Handler) ok(c *gin.Context, data interface{}) {

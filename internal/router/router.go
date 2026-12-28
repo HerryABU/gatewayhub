@@ -15,6 +15,7 @@ import (
 	"gatewayhub/internal/handlers"
 	isohandlers "gatewayhub/internal/handlers/isolation"
 	"gatewayhub/internal/proxy"
+	prjhandlers "gatewayhub/internal/projects"
 )
 
 // Setup 构建 http.Handler：外层先做「子路径部署前缀」剥离（在 Gin 路由匹配之前），
@@ -66,6 +67,15 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.POST("/friend-links", h.CreateFriendLink)
 				admin.PUT("/friend-links/:id", h.UpdateFriendLink)
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
+
+				// 宝塔式傻瓜项目配置（路径式 / 经典反向代理）
+				prj := prjhandlers.NewHandler(h.Projects)
+				admin.GET("/projects", prj.List)
+				admin.GET("/projects/:id", prj.Get)
+				admin.POST("/projects", prj.Save)
+				admin.DELETE("/projects/:id", prj.Delete)
+				admin.PATCH("/projects/:id/status", prj.SetStatus)
+				admin.POST("/projects/reload", prj.Reload)
 
 				// 自动更新（GitHub Releases）
 				admin.GET("/updater/status", h.UpdaterStatus)

@@ -29,6 +29,7 @@ import (
 	isoengine "gatewayhub/internal/isolation/engine"
 	"gatewayhub/internal/logarchive"
 	"gatewayhub/internal/proxy"
+	"gatewayhub/internal/projects"
 	"gatewayhub/internal/router"
 	"gatewayhub/internal/security"
 	"gatewayhub/internal/stats"
@@ -231,7 +232,7 @@ func main() {
 		DB: db, Cfg: cfg, ConfigPath: *configPath,
 		Proxy: proxyMgr, Health: checker, Geo: geoResolver, Stats: writer,
 		Security: secMgr, Backup: backupMgr, Iso: isoEngine, Unified: uniEngine,
-		Updater: upd,
+		Updater: upd, Projects: projects.NewService(db, proxyMgr, uniEngine),
 	}
 
 	// 已完成后建站向导则补齐演示数据（幂等）
@@ -241,6 +242,10 @@ func main() {
 		}
 		// 重新加载路由（演示数据可能新增了路由）
 		_ = proxyMgr.Load()
+	}
+	// 协调傻瓜项目配置（路径式 → 原生路由；经典式 → 统一网关）
+	if err := h.Projects.Reload(); err != nil {
+		log.Printf("[projects] 项目配置协调失败: %v", err)
 	}
 
 	sub, err := fs.Sub(distFS, "web/dist")
