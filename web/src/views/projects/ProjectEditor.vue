@@ -1,12 +1,12 @@
 <template>
   <div class="pe-root">
     <!-- 前置：代理模式选择（宝塔式关键决策） -->
-    <div class="pe-mode-title">先选择代理模式</div>
+    <div class="pe-mode-title">{{ t('projects.chooseMode') }}</div>
     <div class="pe-modes">
       <div class="pe-mode" :class="{ active: form.mode === 'path' }" @click="form.mode = 'path'">
         <div class="pe-mode-head">
           <span class="pe-mode-ico">📁</span>
-          <b>路径式反向代理</b>
+          <b>{{ t('projects.modePath') }}</b>
           <el-tag size="small" type="primary">GatewayHub 特色</el-tag>
         </div>
         <div class="pe-mode-desc">对外 /转发名/... → 后端；自动响应改写、Cookie 隔离、第三方 SDK 适配与自动探测，后端零改配置。</div>
@@ -14,7 +14,7 @@
       <div class="pe-mode" :class="{ active: form.mode === 'classic' }" @click="form.mode = 'classic'">
         <div class="pe-mode-head">
           <span class="pe-mode-ico">🌐</span>
-          <b>经典反向代理</b>
+          <b>{{ t('projects.modeClassic') }}</b>
           <el-tag size="small" type="success">Nginx / Caddy / Traefik</el-tag>
         </div>
         <div class="pe-mode-desc">按域名 + 路径转发；支持多节点负载均衡、健康检查、限流、认证与 TLS，兼容传统网关语义。</div>
@@ -23,7 +23,7 @@
 
     <el-tabs v-model="tab" class="pe-tabs">
       <!-- 基础 -->
-      <el-tab-pane label="基础配置" name="base">
+      <el-tab-pane :label="t('projects.base')" name="base">
         <el-form :model="form" label-width="110px" size="small">
           <el-form-item label="项目名称" required>
             <el-input v-model="form.name" placeholder="如：订单服务 / blog.example.com" />
@@ -70,7 +70,7 @@
       </el-tab-pane>
 
       <!-- 后端与负载 -->
-      <el-tab-pane label="后端与负载" name="backend">
+      <el-tab-pane :label="t('projects.backendTab')" name="backend">
         <div class="pe-subtitle">后端节点</div>
         <div v-for="(b, i) in form.backends" :key="i" class="pe-backend-row">
           <el-input v-model="b.url" placeholder="http://127.0.0.1:8080" style="flex:1" />
@@ -104,7 +104,7 @@
       </el-tab-pane>
 
       <!-- TLS -->
-      <el-tab-pane label="TLS 证书" name="tls">
+      <el-tab-pane :label="t('projects.tlsTab')" name="tls">
         <el-form :model="form" label-width="110px" size="small">
           <el-form-item label="启用 HTTPS">
             <el-switch v-model="form.tls.enabled" />
@@ -127,7 +127,7 @@
       </el-tab-pane>
 
       <!-- 高级 -->
-      <el-tab-pane label="高级选项" name="advanced">
+      <el-tab-pane :label="t('projects.advanced')" name="advanced">
         <el-form :model="form" label-width="110px" size="small">
           <el-divider content-position="left">路径改写与压缩</el-divider>
           <el-form-item label="剥离前缀">
@@ -191,8 +191,10 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { MODE_LABELS, STRATEGY_OPTIONS, MATCH_OPTIONS, headersToText, textToHeaders } from './utils'
 
+const { t } = useI18n()
 const props = defineProps({ modelValue: { type: Object, required: true } })
 const emit = defineEmits(['update:modelValue'])
 const tab = ref('base')

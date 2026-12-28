@@ -3,35 +3,35 @@
     <!-- 宝塔面板式工具栏 -->
     <div class="pm-bar">
       <div class="pm-title">
-        <span class="pm-heading">🗂️ 项目列表</span>
+        <span class="pm-heading">🗂️ {{ t('projects.title') }}</span>
         <span class="pm-stats">共 {{ list.length }} 项 · 路径式 {{ countPath }} · 经典式 {{ countClassic }} · 启用 {{ countEnabled }}</span>
       </div>
       <div class="pm-actions">
-        <el-input v-model="keyword" size="small" placeholder="搜索项目 / 域名 / 后端" clearable style="width:220px" />
+        <el-input v-model="keyword" size="small" :placeholder="t('projects.search')" clearable style="width:220px" />
         <el-button size="small" @click="load">{{ t('common.refresh') }}</el-button>
-        <el-button size="small" @click="reload">重载生效</el-button>
-        <el-button size="small" type="primary" @click="openCreate">➕ 添加项目</el-button>
+        <el-button size="small" @click="reload">{{ t('projects.reload') }}</el-button>
+        <el-button size="small" type="primary" @click="openCreate">➕ {{ t('projects.add') }}</el-button>
       </div>
     </div>
 
     <el-table :data="filtered" size="small" border v-loading="loading" class="pm-table">
-      <el-table-column label="项目名称" min-width="170">
+      <el-table-column :label="t('projects.name')" min-width="170">
         <template #default="{ row }">
           <div class="pm-name">{{ row.name }}</div>
           <div class="pm-desc" v-if="row.description">{{ row.description }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="代理模式" width="140">
+      <el-table-column :label="t('projects.mode')" width="140">
         <template #default="{ row }">
           <el-tag size="small" :type="row.mode === 'path' ? 'primary' : 'success'">
             {{ MODE_LABELS[row.mode] || row.mode }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="访问入口" min-width="190">
+      <el-table-column :label="t('projects.entry')" min-width="190">
         <template #default="{ row }"><code>{{ entryText(row) }}</code></template>
       </el-table-column>
-      <el-table-column label="后端目标" min-width="200">
+      <el-table-column :label="t('projects.backend')" min-width="200">
         <template #default="{ row }">
           <div class="pm-backend" :title="backendText(row)">{{ backendText(row) }}</div>
           <div class="pm-desc" v-if="row.mode === 'classic' && row.backends.length > 1">
@@ -39,24 +39,24 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="90">
+      <el-table-column :label="t('projects.status')" width="90">
         <template #default="{ row }">
           <el-switch v-model="row.enabled" size="small" @change="toggle(row)" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="130" fixed="right">
+      <el-table-column :label="t('projects.action')" width="130" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
+          <el-button size="small" link type="primary" @click="openEdit(row)">{{ t('projects.edit') }}</el-button>
+          <el-button size="small" link type="danger" @click="remove(row)">{{ t('projects.delete') }}</el-button>
         </template>
       </el-table-column>
       <template #empty>
-        <div class="pm-empty">还没有项目，点击右上角「➕ 添加项目」开始，先选路径式或经典反向代理</div>
+        <div class="pm-empty">{{ t('projects.empty') }}</div>
       </template>
     </el-table>
 
     <!-- 项目编辑抽屉 -->
-    <el-drawer v-model="drawer" :title="editing ? '编辑项目 · ' + draft.name : '添加项目'" size="640px"
+    <el-drawer v-model="drawer" :title="editing ? t('projects.edit') + ' · ' + draft.name : t('projects.add')" size="640px"
       :close-on-click-modal="false">
       <ProjectEditor v-model="draft" />
       <template #footer>
@@ -124,7 +124,7 @@ async function submit() {
     const payload = editing.value ? draft.value : { ...draft.value, id: 0 }
     const res = await api.saveProject(payload)
     if (res.code !== 0) return ElMessage.error(res.message || t('common.failed'))
-    ElMessage.success('已保存并热加载')
+    ElMessage.success(t('projects.saveReload'))
     drawer.value = false
     await load()
   } catch (e) {
