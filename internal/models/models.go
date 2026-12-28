@@ -56,8 +56,33 @@ type Route struct {
 	UpstreamProxy string `gorm:"size:500;default:''" json:"upstream_proxy"`
 	// AutoConfig 关闭自动探测（默认开启）。手动填的值永远优先，探测只填空缺。
 	AutoConfig bool      `gorm:"default:true" json:"auto_config"`
+	// ProjectID 标记该路由由哪个傻瓜式项目生成（0=手工创建的原生路由）
+	ProjectID uint      `gorm:"index" json:"project_id"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// Project 傻瓜式项目配置（宝塔面板式站点管理：路径式 / 经典反向代理）
+type Project struct {
+	ID          uint      `gorm:"primaryKey" json:"id"`
+	Name        string    `gorm:"size:100;not null;uniqueIndex" json:"name"`
+	Mode        string    `gorm:"size:20;not null;default:classic" json:"mode"` // path | classic
+	Enabled     bool      `gorm:"default:true" json:"enabled"`
+	Description string    `gorm:"size:500" json:"description"`
+	// 路径式反代：转发名（如 demo），对外路径 /demo/...
+	Prefix string `gorm:"size:60" json:"prefix"`
+	// 经典反代：域名（逗号分隔）、监听、匹配路径与匹配类型
+	Domains     string `gorm:"size:500" json:"domains"`
+	Listen      string `gorm:"size:32" json:"listen"`
+	MatchType   string `gorm:"size:16;default:prefix" json:"match_type"` // prefix | exact | regex
+	PathPattern string `gorm:"size:255;default:/" json:"path_pattern"`
+	// 共同字段：后端节点 JSON、负载均衡策略、TLS JSON、高级选项 JSON
+	Backends string `gorm:"type:text;not null" json:"backends"`
+	Strategy string `gorm:"size:20;default:round_robin" json:"strategy"`
+	TLS      string `gorm:"size:1000" json:"tls"`
+	Options  string `gorm:"type:text" json:"options"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // UnifiedProfile 统一网关配置（Nginx / Caddy / Traefik 语法翻译后的傻瓜式配置）

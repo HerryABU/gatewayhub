@@ -66,6 +66,7 @@ func Init(cfg *config.DatabaseConfig) (*gorm.DB, error) {
 		&models.BackupRecord{},
 		&models.Announcement{},
 		&models.UnifiedProfile{},
+		&models.Project{},
 	); err != nil {
 		return nil, fmt.Errorf("auto migrate: %w", err)
 	}
