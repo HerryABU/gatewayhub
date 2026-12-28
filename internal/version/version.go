@@ -2,4 +2,4 @@
 package version
 
 // Version 当前程序版本，与 internal/handlers/settings.go 中的 "version" 保持一致。
-const Version = "1.8.40"
+const Version = "1.9.0"

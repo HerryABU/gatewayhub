@@ -1,7 +1,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go" alt="Go">
   <img src="https://img.shields.io/badge/Vue-3.4-4FC08D?style=flat&logo=vuedotjs" alt="Vue">
-  <img src="https://img.shields.io/badge/version-1.8.40-4F46E5?style=flat" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.9.0-4F46E5?style=flat" alt="Version">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue?style=flat" alt="Platform">
   <img src="https://img.shields.io/badge/license-AGPL%20v3-blue.svg" alt="License">
 </p>
@@ -16,7 +16,7 @@
 [![CI](https://github.com/HerryABU/gatewayhub/actions/workflows/ci.yml/badge.svg)](https://github.com/HerryABU/gatewayhub/actions/workflows/ci.yml)
 [![Release](https://github.com/HerryABU/gatewayhub/actions/workflows/release.yml/badge.svg)](https://github.com/HerryABU/gatewayhub/actions/workflows/release.yml)
 
-> 开源协议：GNU AGPL-3.0 · 后端 Go 1.26.12+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.8.40**
+> 开源协议：GNU AGPL-3.0 · 后端 Go 1.26.12+ · 前端 Vue 3 + Vite + Element Plus + ECharts · **v1.9.0**
 
 ---
 
