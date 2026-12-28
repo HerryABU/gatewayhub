@@ -43,6 +43,18 @@ func (s *Service) Save(p Project) (*Project, error) {
 	p.Mode = strings.ToLower(strings.TrimSpace(p.Mode))
 	p.Name = strings.TrimSpace(p.Name)
 	p.Prefix = strings.Trim(strings.TrimSpace(p.Prefix), "/")
+	// 路径式转发名冲突先于落库检查，避免保存失败后残留孤儿项目
+	if p.Mode == ModePath && p.Enabled {
+		var count int64
+		if err := s.db.Model(&models.Route{}).
+			Where("prefix = ? AND (project_id = ? OR project_id <> ?)", p.Prefix, 0, p.ID).
+			Count(&count).Error; err != nil {
+			return nil, err
+		}
+		if count > 0 {
+			return nil, fmt.Errorf("路径式转发名 %q 已被占用，请更换转发名或在「路由管理」中删除旧路由", p.Prefix)
+		}
+	}
 	saved, err := s.store.Save(p)
 	if err != nil {
 		return nil, err
@@ -151,7 +163,7 @@ func (s *Service) upsertRoute(p Project, existing *models.Route) error {
 		if err := s.db.Model(&models.Route{}).Where("id = ?", existing.ID).Updates(map[string]any{
 			"name": route.Name, "prefix": route.Prefix, "target": route.Target,
 			"description": route.Description, "timeout": route.Timeout,
-			"status": route.Status, "tls_insecure_skip_verify": route.TLSSkipVerify,
+			"status": route.Status, "tls_skip_verify": route.TLSSkipVerify,
 			"passthrough": route.Passthrough, "cookie_hat": route.CookieHat,
 			"auto_config": route.AutoConfig, "project_id": p.ID,
 		}).Error; err != nil {
