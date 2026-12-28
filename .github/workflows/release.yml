@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不含 v，如 1.8.40）。留空则读取 internal/version/version.go'
+        description: '版本号（不含 v，如 1.9.0）。留空则读取 internal/version/version.go'
         required: false
         default: ''
       create_tag:
