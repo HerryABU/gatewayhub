@@ -90,6 +90,13 @@ export default {
   isolationAudit: (limit = 50) => api.get('/isolation/audit', { params: { limit } }),
   setIsolationMode: (name, mode) => api.patch(`/isolation/services/${encodeURIComponent(name)}/mode`, { mode }),
   isolationReload: () => api.post('/isolation/reload'),
+  // 宝塔式傻瓜项目配置（路径式 / 经典反向代理）
+  listProjects: () => api.get('/projects'),
+  getProject: (id) => api.get(`/projects/${id}`),
+  saveProject: (data) => data.id ? api.put(`/projects/${data.id}`, data) : api.post('/projects', data),
+  deleteProject: (id) => api.delete(`/projects/${id}`),
+  setProjectStatus: (id, enabled) => api.patch(`/projects/${id}/status`, { enabled }),
+  reloadProjects: () => api.post('/projects/reload'),
   // 统一网关引擎（Nginx / Caddy / Traefik 语法兼容）
   unifiedStatus: () => api.get('/unified/status'),
   unifiedProfile: () => api.get('/unified/profile'),

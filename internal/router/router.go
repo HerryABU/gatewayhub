@@ -73,6 +73,7 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.GET("/projects", prj.List)
 				admin.GET("/projects/:id", prj.Get)
 				admin.POST("/projects", prj.Save)
+				admin.PUT("/projects/:id", prj.Save)
 				admin.DELETE("/projects/:id", prj.Delete)
 				admin.PATCH("/projects/:id/status", prj.SetStatus)
 				admin.POST("/projects/reload", prj.Reload)

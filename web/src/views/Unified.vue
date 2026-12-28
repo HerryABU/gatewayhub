@@ -62,74 +62,81 @@
 
       <!-- ============ 傻瓜式配置 ============ -->
       <el-tab-pane :label="t('unified.visualTab')" name="visual">
-        <div class="uni-bar">
-          <el-button size="small" type="primary" plain @click="loadProfile">{{ t('common.refresh') }}</el-button>
-          <el-button size="small" type="danger" plain :disabled="!status.enabled" @click="doDeactivate">
-            {{ t('unified.deactivate') }}
-          </el-button>
-          <div class="uni-spacer" />
-          <span class="uni-hint">{{ t('unified.cliHint') }}</span>
-        </div>
+        <!-- 宝塔面板式项目列表：每个项目独立配置，前置选择路径式 / 经典反向代理 -->
+        <ProjectManager />
 
-        <div v-if="!profile || !profile.sites?.length" class="uni-empty">{{ t('unified.noProfile') }}</div>
-        <template v-else>
-          <div class="uni-section">{{ t('unified.simple') }}</div>
-          <pre class="uni-pre">{{ summary }}</pre>
-
-          <div class="uni-section">站点与规则</div>
-          <div v-for="(site, si) in profile.sites" :key="si" class="uni-card">
-            <div class="uni-card-head">
-              <b>{{ site.name || `站点 ${si + 1}` }}</b>
-              <span class="uni-dim">监听 {{ site.listen || '继承网关端口' }} · 域名 {{ site.hosts?.length ? site.hosts.join(', ') : '任意域名' }}</span>
+        <el-collapse class="uni-advanced" style="margin-top:18px">
+          <el-collapse-item title="高级：统一配置 JSON 与语法导入记录（可选）" name="raw">
+            <div class="uni-bar">
+              <el-button size="small" type="primary" plain @click="loadProfile">{{ t('common.refresh') }}</el-button>
+              <el-button size="small" type="danger" plain :disabled="!status.enabled" @click="doDeactivate">
+                {{ t('unified.deactivate') }}
+              </el-button>
+              <div class="uni-spacer" />
+              <span class="uni-hint">{{ t('unified.cliHint') }}</span>
             </div>
-            <el-table :data="site.rules || []" size="small" border>
-              <el-table-column label="匹配" width="200">
-                <template #default="{ row }">{{ row.match?.type || 'prefix' }} {{ row.match?.path || '/' }}</template>
-              </el-table-column>
-              <el-table-column label="动作" width="110">
+
+            <div v-if="!profile || !profile.sites?.length" class="uni-empty">{{ t('unified.noProfile') }}</div>
+            <template v-else>
+              <div class="uni-section">{{ t('unified.simple') }}</div>
+              <pre class="uni-pre">{{ summary }}</pre>
+
+              <div class="uni-section">站点与规则</div>
+              <div v-for="(site, si) in profile.sites" :key="si" class="uni-card">
+                <div class="uni-card-head">
+                  <b>{{ site.name || `站点 ${si + 1}` }}</b>
+                  <span class="uni-dim">监听 {{ site.listen || '继承网关端口' }} · 域名 {{ site.hosts?.length ? site.hosts.join(', ') : '任意域名' }}</span>
+                </div>
+                <el-table :data="site.rules || []" size="small" border>
+                  <el-table-column label="匹配" width="200">
+                    <template #default="{ row }">{{ row.match?.type || 'prefix' }} {{ row.match?.path || '/' }}</template>
+                  </el-table-column>
+                  <el-table-column label="动作" width="110">
+                    <template #default="{ row }">
+                      <el-tag size="small" :type="row.action === 'proxy' ? 'primary' : 'warning'">{{ row.action }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="目标" min-width="220">
+                    <template #default="{ row }">
+                      {{ row.upstream || row.target || row.redirect?.url || row.root || `HTTP ${row.status || ''}` }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="中间件" width="180">
+                    <template #default="{ row }">{{ (row.middlewares || []).join(', ') || '-' }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
+
+              <div class="uni-section">编辑傻瓜式 JSON 并应用</div>
+              <el-input v-model="profileJson" type="textarea" :rows="12" class="uni-code" spellcheck="false" />
+              <div style="margin-top: 10px">
+                <el-button size="small" type="success" :loading="applying" @click="saveProfileJson">保存并热加载</el-button>
+              </div>
+            </template>
+
+            <div class="uni-section">{{ t('unified.saved') }}</div>
+            <el-table :data="saved" size="small" border>
+              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column prop="name" label="名称" min-width="180" />
+              <el-table-column prop="source_format" label="来源" width="110" />
+              <el-table-column label="状态" width="100">
                 <template #default="{ row }">
-                  <el-tag size="small" :type="row.action === 'proxy' ? 'primary' : 'warning'">{{ row.action }}</el-tag>
+                  <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+                    {{ row.enabled ? t('unified.active') : t('unified.draft') }}
+                  </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="目标" min-width="220">
+              <el-table-column prop="updated_at" label="更新时间" width="170" />
+              <el-table-column label="操作" width="110">
                 <template #default="{ row }">
-                  {{ row.upstream || row.target || row.redirect?.url || row.root || `HTTP ${row.status || ''}` }}
+                  <el-button size="small" link type="primary" :disabled="row.enabled" @click="activate(row.id)">
+                    {{ t('unified.activate') }}
+                  </el-button>
                 </template>
-              </el-table-column>
-              <el-table-column label="中间件" width="180">
-                <template #default="{ row }">{{ (row.middlewares || []).join(', ') || '-' }}</template>
               </el-table-column>
             </el-table>
-          </div>
-
-          <div class="uni-section">编辑傻瓜式 JSON 并应用</div>
-          <el-input v-model="profileJson" type="textarea" :rows="12" class="uni-code" spellcheck="false" />
-          <div style="margin-top: 10px">
-            <el-button size="small" type="success" :loading="applying" @click="saveProfileJson">保存并热加载</el-button>
-          </div>
-        </template>
-
-        <div class="uni-section">{{ t('unified.saved') }}</div>
-        <el-table :data="saved" size="small" border>
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="name" label="名称" min-width="180" />
-          <el-table-column prop="source_format" label="来源" width="110" />
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
-                {{ row.enabled ? t('unified.active') : t('unified.draft') }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="updated_at" label="更新时间" width="170" />
-          <el-table-column label="操作" width="110">
-            <template #default="{ row }">
-              <el-button size="small" link type="primary" :disabled="row.enabled" @click="activate(row.id)">
-                {{ t('unified.activate') }}
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+          </el-collapse-item>
+        </el-collapse>
       </el-tab-pane>
 
       <!-- ============ 导出与状态 ============ -->
@@ -182,6 +189,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api'
+import ProjectManager from './projects/ProjectManager.vue'
 
 const { t } = useI18n()
 const tab = ref('import')

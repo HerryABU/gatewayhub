@@ -1,0 +1,184 @@
+<template>
+  <div class="pm-root">
+    <!-- 宝塔面板式工具栏 -->
+    <div class="pm-bar">
+      <div class="pm-title">
+        <span class="pm-heading">🗂️ 项目列表</span>
+        <span class="pm-stats">共 {{ list.length }} 项 · 路径式 {{ countPath }} · 经典式 {{ countClassic }} · 启用 {{ countEnabled }}</span>
+      </div>
+      <div class="pm-actions">
+        <el-input v-model="keyword" size="small" placeholder="搜索项目 / 域名 / 后端" clearable style="width:220px" />
+        <el-button size="small" @click="load">{{ t('common.refresh') }}</el-button>
+        <el-button size="small" @click="reload">重载生效</el-button>
+        <el-button size="small" type="primary" @click="openCreate">➕ 添加项目</el-button>
+      </div>
+    </div>
+
+    <el-table :data="filtered" size="small" border v-loading="loading" class="pm-table">
+      <el-table-column label="项目名称" min-width="170">
+        <template #default="{ row }">
+          <div class="pm-name">{{ row.name }}</div>
+          <div class="pm-desc" v-if="row.description">{{ row.description }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="代理模式" width="140">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.mode === 'path' ? 'primary' : 'success'">
+            {{ MODE_LABELS[row.mode] || row.mode }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="访问入口" min-width="190">
+        <template #default="{ row }"><code>{{ entryText(row) }}</code></template>
+      </el-table-column>
+      <el-table-column label="后端目标" min-width="200">
+        <template #default="{ row }">
+          <div class="pm-backend" :title="backendText(row)">{{ backendText(row) }}</div>
+          <div class="pm-desc" v-if="row.mode === 'classic' && row.backends.length > 1">
+            {{ row.backends.length }} 节点 · {{ row.strategy }}
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="90">
+        <template #default="{ row }">
+          <el-switch v-model="row.enabled" size="small" @change="toggle(row)" />
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="130" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <div class="pm-empty">还没有项目，点击右上角「➕ 添加项目」开始，先选路径式或经典反向代理</div>
+      </template>
+    </el-table>
+
+    <!-- 项目编辑抽屉 -->
+    <el-drawer v-model="drawer" :title="editing ? '编辑项目 · ' + draft.name : '添加项目'" size="640px"
+      :close-on-click-modal="false">
+      <ProjectEditor v-model="draft" />
+      <template #footer>
+        <el-button @click="drawer = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">{{ t('common.save') }}并热加载</el-button>
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import api from '../../api'
+import ProjectEditor from './ProjectEditor.vue'
+import { emptyProject, MODE_LABELS, entryText, backendText } from './utils'
+
+const { t } = useI18n()
+const list = ref([])
+const keyword = ref('')
+const loading = ref(false)
+const saving = ref(false)
+const drawer = ref(false)
+const editing = ref(false)
+const draft = ref(emptyProject())
+
+const filtered = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return list.value
+  return list.value.filter(p => [p.name, p.description, p.prefix, ...(p.domains || []), ...(p.backends || []).map(b => b.url)]
+    .some(v => String(v || '').toLowerCase().includes(q)))
+})
+const countPath = computed(() => list.value.filter(p => p.mode === 'path').length)
+const countClassic = computed(() => list.value.filter(p => p.mode === 'classic').length)
+const countEnabled = computed(() => list.value.filter(p => p.enabled).length)
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await api.listProjects()
+    if (res.code === 0) list.value = res.data || []
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || t('common.failed'))
+  } finally {
+    loading.value = false
+  }
+}
+
+function openCreate() {
+  editing.value = false
+  draft.value = emptyProject()
+  drawer.value = true
+}
+
+function openEdit(row) {
+  editing.value = true
+  draft.value = JSON.parse(JSON.stringify(row))
+  drawer.value = true
+}
+
+async function submit() {
+  saving.value = true
+  try {
+    const payload = editing.value ? draft.value : { ...draft.value, id: 0 }
+    const res = await api.saveProject(payload)
+    if (res.code !== 0) return ElMessage.error(res.message || t('common.failed'))
+    ElMessage.success('已保存并热加载')
+    drawer.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || t('common.failed'))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggle(row) {
+  try {
+    const res = await api.setProjectStatus(row.id, row.enabled)
+    if (res.code !== 0) {
+      row.enabled = !row.enabled
+      return ElMessage.error(res.message || t('common.failed'))
+    }
+    ElMessage.success(row.enabled ? '已启用' : '已停用')
+  } catch (e) {
+    row.enabled = !row.enabled
+    ElMessage.error(e?.response?.data?.message || t('common.failed'))
+  }
+}
+
+async function remove(row) {
+  await ElMessageBox.confirm(`删除项目「${row.name}」及其生成的路由/站点配置？`, t('common.warning'), { type: 'warning' })
+  try {
+    const res = await api.deleteProject(row.id)
+    if (res.code !== 0) return ElMessage.error(res.message || t('common.failed'))
+    ElMessage.success('已删除')
+    await load()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || t('common.failed'))
+  }
+}
+
+async function reload() {
+  const res = await api.reloadProjects()
+  if (res.code === 0) ElMessage.success('已重载生效')
+  else ElMessage.error(res.message || t('common.failed'))
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.pm-root { display: flex; flex-direction: column; gap: 12px; }
+.pm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pm-title { display: flex; align-items: baseline; gap: 12px; }
+.pm-heading { font-size: 15px; font-weight: 700; color: var(--gh-text); }
+.pm-stats { font-size: 12px; color: var(--gh-text-dim); }
+.pm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pm-name { font-weight: 600; }
+.pm-desc { font-size: 11px; color: var(--gh-text-dim); margin-top: 2px; }
+.pm-backend { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-empty { padding: 26px; color: var(--gh-text-dim); }
+code { font-family: Consolas, 'Courier New', monospace; font-size: 12px; color: var(--gh-primary); }
+</style>
