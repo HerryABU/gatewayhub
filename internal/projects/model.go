@@ -41,8 +41,8 @@ type Options struct {
 	AddPrefix       string            `json:"add_prefix,omitempty"`        // 追加路径前缀
 	HealthCheckPath string            `json:"health_check_path,omitempty"` // 健康检查路径
 	BackendPath     string            `json:"backend_path,omitempty"`      // 目标路径
-	// 路径式专用（映射到 models.Route）
-	AutoConfig  bool   `json:"auto_config,omitempty"`
+	// 路径式专用（映射到 models.Route）；nil 表示默认开启自动探测
+	AutoConfig  *bool  `json:"auto_config,omitempty"`
 	Passthrough bool   `json:"passthrough,omitempty"`
 	CookieHat   string `json:"cookie_hat,omitempty"`
 }
