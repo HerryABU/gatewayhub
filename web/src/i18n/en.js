@@ -146,7 +146,17 @@ export default {
     tlsTab: 'TLS',
     advanced: 'Advanced',
     saveReload: 'Save & Hot-reload',
-    empty: 'No projects yet. Click "Add Project" and choose path-based or classic mode.'
+    empty: 'No projects yet. Click "Add Project" to start.',
+    aggregationTitle: 'Aggregation Port · Path Projects',
+    aggregationDesc: 'Path proxy · Console · Visitor portal · Observability',
+    proxyTitle: 'Reverse Proxy Port · Classic Sites',
+    proxyDesc: 'Host+path proxy · Load balancing · TLS · Middlewares',
+    aggregationPort: 'Aggregation Port',
+    proxyPort: 'Reverse Proxy Port',
+    portSettings: 'Port Settings',
+    portRestart: 'Port changes take effect after restarting GatewayHub',
+    pathFixedHint: 'This section is path-based: /prefix/... → backend, with response rewriting and auto-probe',
+    classicFixedHint: 'This section is classic: host + path → upstream, Nginx/Caddy/Traefik semantics'
   },
   updater: {
     title: 'GitHub Release Auto Update',

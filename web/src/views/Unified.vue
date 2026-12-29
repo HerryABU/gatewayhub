@@ -62,8 +62,22 @@
 
       <!-- ============ 傻瓜式配置 ============ -->
       <el-tab-pane :label="t('unified.visualTab')" name="visual">
-        <!-- 宝塔面板式项目列表：每个项目独立配置，前置选择路径式 / 经典反向代理 -->
-        <ProjectManager />
+        <!-- 宝塔面板式双端口分区：聚合端口与反向代理端口物理隔离 -->
+        <PortBar />
+
+        <el-card shadow="never" class="uni-section-card">
+          <template #header>
+            <span class="uni-section-title">📁 {{ t('projects.aggregationTitle') }} · {{ t('projects.aggregationDesc') }}</span>
+          </template>
+          <ProjectManager mode="path" />
+        </el-card>
+
+        <el-card shadow="never" class="uni-section-card">
+          <template #header>
+            <span class="uni-section-title">🌐 {{ t('projects.proxyTitle') }} · {{ t('projects.proxyDesc') }}</span>
+          </template>
+          <ProjectManager mode="classic" />
+        </el-card>
 
         <el-collapse class="uni-advanced" style="margin-top:18px">
           <el-collapse-item title="高级：统一配置 JSON 与语法导入记录（可选）" name="raw">
@@ -190,6 +204,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api'
 import ProjectManager from './projects/ProjectManager.vue'
+import PortBar from './projects/PortBar.vue'
 
 const { t } = useI18n()
 const tab = ref('import')
@@ -426,4 +441,6 @@ onMounted(() => { loadProfile(); loadStatus() })
 .uni-dim { font-size: 12px; color: var(--gh-text-dim); }
 .uni-stat-row { display: flex; gap: 20px; font-size: 13px; margin-bottom: 10px; color: var(--gh-text-dim); }
 .uni-srv { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }
+.uni-section-card { margin-top: 14px; }
+.uni-section-title { font-weight: 600; font-size: 13px; }
 </style>

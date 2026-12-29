@@ -146,7 +146,17 @@ export default {
     tlsTab: 'TLS 证书',
     advanced: '高级选项',
     saveReload: '保存并热加载',
-    empty: '还没有项目，点击右上角「添加项目」开始，先选路径式或经典反向代理'
+    empty: '还没有项目，点击右上角「添加项目」开始',
+    aggregationTitle: '聚合端口 · 路径式项目',
+    aggregationDesc: '路径式反代 · 控制台 · 访客门户 · 运维统计',
+    proxyTitle: '反向代理端口 · 经典站点',
+    proxyDesc: '域名+路径反代 · 多节点负载均衡 · TLS · 中间件',
+    aggregationPort: '聚合端口',
+    proxyPort: '反向代理端口',
+    portSettings: '端口设置',
+    portRestart: '端口修改需重启 GatewayHub 后生效',
+    pathFixedHint: '此分区固定为路径式：/转发名/... → 后端，保留响应改写与自动探测',
+    classicFixedHint: '此分区固定为经典式：域名 + 路径 → 上游，兼容 Nginx/Caddy/Traefik 语义'
   },
   updater: {
     title: 'GitHub Release 自动更新',

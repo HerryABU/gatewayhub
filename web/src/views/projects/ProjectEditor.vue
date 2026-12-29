@@ -1,8 +1,9 @@
 <template>
   <div class="pe-root">
-    <!-- 前置：代理模式选择（宝塔式关键决策） -->
-    <div class="pe-mode-title">{{ t('projects.chooseMode') }}</div>
-    <div class="pe-modes">
+    <!-- 前置：代理模式选择（分区固定时以只读徽章呈现） -->
+    <template v-if="!fixedMode">
+      <div class="pe-mode-title">{{ t('projects.chooseMode') }}</div>
+      <div class="pe-modes">
       <div class="pe-mode" :class="{ active: form.mode === 'path' }" @click="form.mode = 'path'">
         <div class="pe-mode-head">
           <span class="pe-mode-ico">📁</span>
@@ -19,6 +20,13 @@
         </div>
         <div class="pe-mode-desc">按域名 + 路径转发；支持多节点负载均衡、健康检查、限流、认证与 TLS，兼容传统网关语义。</div>
       </div>
+      </div>
+    </template>
+    <div v-else class="pe-fixed-mode">
+      <el-tag size="small" :type="fixedMode === 'path' ? 'primary' : 'success'">
+        {{ fixedMode === 'path' ? t('projects.aggregationTitle') : t('projects.proxyTitle') }}
+      </el-tag>
+      <span>{{ fixedMode === 'path' ? t('projects.pathFixedHint') : t('projects.classicFixedHint') }}</span>
     </div>
 
     <el-tabs v-model="tab" class="pe-tabs">
@@ -195,10 +203,14 @@ import { useI18n } from 'vue-i18n'
 import { MODE_LABELS, STRATEGY_OPTIONS, MATCH_OPTIONS, headersToText, textToHeaders } from './utils'
 
 const { t } = useI18n()
-const props = defineProps({ modelValue: { type: Object, required: true } })
+const props = defineProps({
+  modelValue: { type: Object, required: true },
+  fixedMode: { type: String, default: '' }
+})
 const emit = defineEmits(['update:modelValue'])
 const tab = ref('base')
 const form = ref(props.modelValue)
+if (props.fixedMode) form.value.mode = props.fixedMode
 
 watch(() => props.modelValue, v => { form.value = v }, { deep: false })
 watch(form, v => emit('update:modelValue', v), { deep: true })
@@ -214,6 +226,7 @@ watch(form, v => emit('update:modelValue', v), { deep: true })
 .pe-mode-ico { font-size: 18px; }
 .pe-mode-desc { font-size: 12px; color: var(--gh-text-dim); margin-top: 8px; line-height: 1.5; }
 .pe-subtitle { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.pe-fixed-mode { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 12px; color: var(--gh-text-dim); }
 .pe-backend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .pe-hint { font-size: 11px; color: var(--gh-text-dim); line-height: 1.5; margin-top: 4px; }
 @media (max-width: 760px) { .pe-modes { grid-template-columns: 1fr; } }

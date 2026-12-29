@@ -3,8 +3,8 @@
     <!-- 宝塔面板式工具栏 -->
     <div class="pm-bar">
       <div class="pm-title">
-        <span class="pm-heading">🗂️ {{ t('projects.title') }}</span>
-        <span class="pm-stats">共 {{ list.length }} 项 · 路径式 {{ countPath }} · 经典式 {{ countClassic }} · 启用 {{ countEnabled }}</span>
+        <span class="pm-heading">{{ mode === 'path' ? '📁 ' + t('projects.aggregationTitle') : mode === 'classic' ? '🌐 ' + t('projects.proxyTitle') : '🗂️ ' + t('projects.title') }}</span>
+        <span class="pm-stats">共 {{ sectionList.length }} 项 · 启用 {{ sectionList.filter(x => x.enabled).length }}</span>
       </div>
       <div class="pm-actions">
         <el-input v-model="keyword" size="small" :placeholder="t('projects.search')" clearable style="width:220px" />
@@ -14,7 +14,7 @@
       </div>
     </div>
 
-    <el-table :data="filtered" size="small" border v-loading="loading" class="pm-table">
+    <el-table :data="filtered" size="small" border v-loading="loading" class="pm-table" :key="mode">
       <el-table-column :label="t('projects.name')" min-width="170">
         <template #default="{ row }">
           <div class="pm-name">{{ row.name }}</div>
@@ -58,7 +58,7 @@
     <!-- 项目编辑抽屉 -->
     <el-drawer v-model="drawer" :title="editing ? t('projects.edit') + ' · ' + draft.name : t('projects.add')" size="640px"
       :close-on-click-modal="false">
-      <ProjectEditor v-model="draft" />
+      <ProjectEditor v-model="draft" :fixed-mode="mode" />
       <template #footer>
         <el-button @click="drawer = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" :loading="saving" @click="submit">{{ t('common.save') }}并热加载</el-button>
@@ -75,6 +75,7 @@ import api from '../../api'
 import ProjectEditor from './ProjectEditor.vue'
 import { emptyProject, MODE_LABELS, entryText, backendText } from './utils'
 
+const props = defineProps({ mode: { type: String, default: '' } })
 const { t } = useI18n()
 const list = ref([])
 const keyword = ref('')
@@ -84,15 +85,13 @@ const drawer = ref(false)
 const editing = ref(false)
 const draft = ref(emptyProject())
 
+const sectionList = computed(() => props.mode ? list.value.filter(p => p.mode === props.mode) : list.value)
 const filtered = computed(() => {
   const q = keyword.value.trim().toLowerCase()
-  if (!q) return list.value
-  return list.value.filter(p => [p.name, p.description, p.prefix, ...(p.domains || []), ...(p.backends || []).map(b => b.url)]
+  if (!q) return sectionList.value
+  return sectionList.value.filter(p => [p.name, p.description, p.prefix, ...(p.domains || []), ...(p.backends || []).map(b => b.url)]
     .some(v => String(v || '').toLowerCase().includes(q)))
 })
-const countPath = computed(() => list.value.filter(p => p.mode === 'path').length)
-const countClassic = computed(() => list.value.filter(p => p.mode === 'classic').length)
-const countEnabled = computed(() => list.value.filter(p => p.enabled).length)
 
 async function load() {
   loading.value = true
@@ -109,6 +108,7 @@ async function load() {
 function openCreate() {
   editing.value = false
   draft.value = emptyProject()
+  if (props.mode) draft.value.mode = props.mode
   drawer.value = true
 }
 
@@ -122,6 +122,7 @@ async function submit() {
   saving.value = true
   try {
     const payload = editing.value ? draft.value : { ...draft.value, id: 0 }
+    if (props.mode) payload.mode = props.mode
     const res = await api.saveProject(payload)
     if (res.code !== 0) return ElMessage.error(res.message || t('common.failed'))
     ElMessage.success(t('projects.saveReload'))

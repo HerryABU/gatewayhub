@@ -91,6 +91,8 @@ export default {
   setIsolationMode: (name, mode) => api.patch(`/isolation/services/${encodeURIComponent(name)}/mode`, { mode }),
   isolationReload: () => api.post('/isolation/reload'),
   // 宝塔式傻瓜项目配置（路径式 / 经典反向代理）
+  getPorts: () => api.get('/projects/ports'),
+  savePorts: (data) => api.put('/projects/ports', data),
   listProjects: () => api.get('/projects'),
   getProject: (id) => api.get(`/projects/${id}`),
   saveProject: (data) => data.id ? api.put(`/projects/${data.id}`, data) : api.post('/projects', data),
