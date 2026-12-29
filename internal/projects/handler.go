@@ -125,12 +125,12 @@ func (h *Handler) UpdatePorts(c *gin.Context) {
 		h.fail(c, "请求参数错误")
 		return
 	}
-	validPort := func(p int) bool { return p >= 1 && p <= 65535 }
-	if !validPort(req.AggregationPort) || !validPort(req.ProxyPort) {
-		h.fail(c, "端口须在 1-65535 之间")
+	if req.AggregationPort < 1 || req.AggregationPort > 65535 ||
+		req.ProxyPort < 0 || req.ProxyPort > 65535 {
+		h.fail(c, "聚合端口须在 1-65535，反向代理端口可为 0（关闭）或 1-65535")
 		return
 	}
-	if req.AggregationPort == req.ProxyPort {
+	if req.ProxyPort > 0 && req.AggregationPort == req.ProxyPort {
 		h.fail(c, "聚合端口与反向代理端口不能相同")
 		return
 	}
