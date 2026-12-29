@@ -69,7 +69,9 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 				admin.DELETE("/friend-links/:id", h.DeleteFriendLink)
 
 				// 宝塔式傻瓜项目配置（路径式 / 经典反向代理）
-				prj := prjhandlers.NewHandler(h.Projects)
+				prj := prjhandlers.NewHandler(h.Projects, h.Cfg, h.ConfigPath)
+				admin.GET("/projects/ports", prj.Ports)
+				admin.PUT("/projects/ports", prj.UpdatePorts)
 				admin.GET("/projects", prj.List)
 				admin.GET("/projects/:id", prj.Get)
 				admin.POST("/projects", prj.Save)

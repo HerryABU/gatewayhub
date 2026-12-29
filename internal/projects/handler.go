@@ -5,14 +5,20 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+
+	"gatewayhub/internal/config"
 )
 
 // Handler 项目配置 HTTP 接口（薄层，业务在 Service）
 type Handler struct {
-	svc *Service
+	svc        *Service
+	cfg        *config.Config
+	configPath string
 }
 
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+func NewHandler(svc *Service, cfg *config.Config, configPath string) *Handler {
+	return &Handler{svc: svc, cfg: cfg, configPath: configPath}
+}
 
 func (h *Handler) ok(c *gin.Context, data any) {
 	c.JSON(http.StatusOK, gin.H{"code": 0, "message": "success", "data": data})
@@ -98,4 +104,45 @@ func (h *Handler) Reload(c *gin.Context) {
 		return
 	}
 	h.ok(c, gin.H{"reloaded": true})
+}
+
+// Ports GET /api/projects/ports —— 查看聚合端口 / 反向代理端口
+func (h *Handler) Ports(c *gin.Context) {
+	h.ok(c, gin.H{
+		"aggregation_port": h.cfg.Server.Port,
+		"proxy_port":       h.cfg.Server.ProxyPort,
+		"tls_port":         h.cfg.Server.TLSPort,
+	})
+}
+
+// UpdatePorts PUT /api/projects/ports —— 修改双端口（写入 config.yaml，重启生效）
+func (h *Handler) UpdatePorts(c *gin.Context) {
+	var req struct {
+		AggregationPort int `json:"aggregation_port"`
+		ProxyPort       int `json:"proxy_port"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		h.fail(c, "请求参数错误")
+		return
+	}
+	validPort := func(p int) bool { return p >= 1 && p <= 65535 }
+	if !validPort(req.AggregationPort) || !validPort(req.ProxyPort) {
+		h.fail(c, "端口须在 1-65535 之间")
+		return
+	}
+	if req.AggregationPort == req.ProxyPort {
+		h.fail(c, "聚合端口与反向代理端口不能相同")
+		return
+	}
+	h.cfg.Server.Port = req.AggregationPort
+	h.cfg.Server.ProxyPort = req.ProxyPort
+	if err := h.cfg.Save(h.configPath); err != nil {
+		h.fail(c, "保存配置失败: "+err.Error())
+		return
+	}
+	h.ok(c, gin.H{
+		"aggregation_port": req.AggregationPort,
+		"proxy_port":       req.ProxyPort,
+		"restart_required": true,
+	})
 }
