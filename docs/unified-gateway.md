@@ -73,9 +73,9 @@ gatewayhub unified tui
 
 ## 3. 与 GatewayHub 原生路由的关系
 
-统一引擎挂在主请求链最外层，命中即执行；未命中继续走 GatewayHub 原生链路（子路径前缀剥离 → Gin → 反代 → SPA）。
+统一引擎独占 **`server.proxy_port`（默认 9080）** 反向代理端口，与 `server.port`（默认 8088）聚合端口物理隔离：聚合端口仍走 GatewayHub 原生链路（子路径前缀剥离 → Gin → 反代 → SPA），反向代理端口直接交给统一引擎，catch-all 站点也不会干扰管理界面。
 
-- **Web 常驻保护**：catch-all 站点不会吞掉 GatewayHub 管理 API（`/api/routes`、`/api/unified` 等）、静态资源与登录/控制台路径；显式绑定了域名的站点完整接管该域名全部路径。
+- **Web 常驻保护**：两端口物理分离，无需在统一引擎里为管理 API 做路径让位；聚合端口的控制台、门户与运维功能完全不受经典反代规则影响。
 - **热加载共享**：`unified_profiles` 表持久化生效配置，CLI / CUI / TUI / Web 共用同一份；常驻进程 2 秒轮询版本变化并热编译，无需重启。
 - **TLS 监听**：`config.yaml` 设置 `server.tls_port`（如 `8443`）后，从统一配置中的证书文件加载 SNI 证书并额外启动 HTTPS 监听。
 

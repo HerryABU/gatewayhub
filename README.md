@@ -55,7 +55,7 @@
 - 🔒 **访客态权限收敛**（后台入口收敛到 `/login`、后端地址仅管理员可见）
 
 ### 统一网关引擎（Nginx / Caddy / Traefik 语法兼容）
-- 🗂️ **宝塔式项目面板**：每个项目独立管理，前置选择「路径式反向代理」或「经典反向代理」，表单化配置后端/负载/证书/限流/认证，保存即热加载（详见 [docs/projects.md](docs/projects.md)）
+- 🗂️ **宝塔式双端口项目面板**：聚合端口（8088，原功能）与反向代理端口（9080，新功能）物理隔离，各自独立项目列表，表单化配置后端/负载/证书/限流/认证，保存即热加载（详见 [docs/projects.md](docs/projects.md)）
 - 🧠 **三语法吞并**：`nginx.conf` / `Caddyfile` / Traefik YAML·TOML·Docker labels 自动识别并翻译为同一份傻瓜式配置，纯 Go 运行时直接执行，无需外部 nginx / caddy / traefik 进程
 - ⚖️ **完整转发能力**：Host/路径/正则/方法匹配、四策略负载均衡（轮询/加权/最少连接/IP 哈希）、被动熔断 + 主动健康检查 + backup、路径改写、重定向、静态站点与 SPA `try_files`、gzip、基础认证、令牌桶限流、IP 黑白名单、CORS、请求体上限、SNI 证书监听
 - 🖥️ **Web / CLI / CUI / TUI 全形态**：Web 控制台常驻，终端 `gatewayhub unified ...` 与 `tui` / `cui` 改配置后 2 秒内自动热加载；可反向导出为三种语法
