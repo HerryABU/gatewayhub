@@ -341,7 +341,7 @@ func TestRuntimeMiddlewares(t *testing.T) {
 	}
 }
 
-func TestRuntimeStaticRedirectAndAdminProtection(t *testing.T) {
+func TestRuntimeStaticRedirectAndCatchAll(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "index.html"), []byte("<h1>SPA</h1>"), 0o644)
 	p := Profile{
@@ -366,9 +366,9 @@ func TestRuntimeStaticRedirectAndAdminProtection(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "SPA") {
 		t.Fatalf("static fallback failed: code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	// 管理 API 不得被 catch-all 站点吞噬（Web 常驻）
-	if e.Match(httptest.NewRequest(http.MethodGet, "http://localhost/api/routes", nil)) {
-		t.Fatal("catch-all hijacked gateway admin API")
+	// 反向代理独立端口：catch-all 站点应完整接管该端口（含 /api/ 等业务前缀）
+	if !e.Match(httptest.NewRequest(http.MethodGet, "http://localhost/api/routes", nil)) {
+		t.Fatal("catch-all should own the dedicated reverse-proxy port")
 	}
 }
 

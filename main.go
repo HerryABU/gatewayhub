@@ -260,16 +260,34 @@ func main() {
 
 	if uniEngine.Enabled() {
 		p := uniEngine.Profile()
-		log.Printf("统一网关引擎已启用：%s", p.SimpleSummary())
+		log.Printf("反向代理端口已启用：%s", p.SimpleSummary())
+	}
+	// 反向代理独立监听（经典反代站点），与聚合端口物理隔离
+	var proxySrv *http.Server
+	if cfg.Server.ProxyPort > 0 {
+		proxyAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.ProxyPort)
+		proxySrv = &http.Server{
+			Addr:         proxyAddr,
+			Handler:      uniEngine,
+			ReadTimeout:  time.Duration(cfg.Server.ReadTimeout) * time.Second,
+			WriteTimeout: time.Duration(cfg.Server.WriteTimeout) * time.Second,
+		}
+		go func() {
+			log.Printf("反向代理端口已启动：http://%s（经典反向代理 / 宝塔式站点）", proxyAddr)
+			if err := proxySrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("[unified] 反向代理端口监听失败: %v", err)
+			}
+		}()
 	}
 	if cfg.Server.TLSPort > 0 && uniEngine.TLSConfig() != nil {
 		go func() {
-			if err := uniEngine.StartTLS(fmt.Sprintf(":%d", cfg.Server.TLSPort), engine); err != nil {
+			if err := uniEngine.StartTLS(fmt.Sprintf(":%d", cfg.Server.TLSPort), uniEngine); err != nil {
 				log.Printf("[unified] HTTPS 监听退出: %v", err)
 			}
 		}()
 	}
 
+	// 聚合端口（原 GatewayHub 功能：路径式反代 + 控制台 + 门户 + 运维）
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	srv := &http.Server{
 		Addr:         addr,
@@ -280,9 +298,9 @@ func main() {
 
 	go func() {
 		if h.IsConfigured() {
-			log.Printf("GatewayHub 已启动，监听 http://%s（站点：%s）", addr, h.SiteName())
+			log.Printf("GatewayHub 聚合端口已启动：http://%s（站点：%s）", addr, h.SiteName())
 		} else {
-			log.Printf("GatewayHub 已启动，监听 http://%s —— 请先完成建站向导", addr)
+			log.Printf("GatewayHub 聚合端口已启动：http://%s —— 请先完成建站向导", addr)
 		}
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("启动失败: %v", err)
@@ -301,6 +319,9 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+	if proxySrv != nil {
+		_ = proxySrv.Shutdown(ctx)
+	}
 	writer.Stop()
 	checker.Stop()
 	backupMgr.Stop()

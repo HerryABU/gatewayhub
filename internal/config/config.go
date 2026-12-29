@@ -17,7 +17,11 @@ type ServerConfig struct {
 	// MaxHops 限制「target 指向网关自身」时的链式转发深度（自指与嵌套）。
 	// 超过即返回 508，避免配错的自指把进程拖进请求生成器。<=0 用默认值 5。
 	MaxHops int `yaml:"max_hops"`
-	// TLSPort 统一网关 HTTPS 监听端口；0 表示不额外开启 HTTPS 监听。
+	// ProxyPort 反向代理独立监听端口（经典反向代理 / 域名+路径站点）。
+	// 与 Port（聚合端口）物理隔离：聚合控制台与路径式反代留在 Port，
+	// 经典反代占用 ProxyPort，catch-all 也不会干扰管理界面。0 表示关闭。
+	ProxyPort int `yaml:"proxy_port"`
+	// TLSPort 反向代理 HTTPS 监听端口；0 表示不额外开启 HTTPS 监听。
 	// 启用后从统一配置的 ssl_certificate / ssl_certificate_key 加载证书（SNI）。
 	TLSPort int `yaml:"tls_port"`
 }
@@ -150,6 +154,7 @@ func Default() *Config {
 		Server: ServerConfig{
 			Host:         "0.0.0.0",
 			Port:         8088,
+			ProxyPort:    9080,
 			ReadTimeout:  30,
 			WriteTimeout: 30,
 			BaseDomain:   "localhost",

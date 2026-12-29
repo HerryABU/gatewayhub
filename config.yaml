@@ -1,6 +1,8 @@
 server:
     host: 0.0.0.0
     port: 8088
+    # 反向代理独立端口（宝塔式「经典反向代理」站点监听此端口，与聚合端口物理隔离）
+    proxy_port: 9080
     read_timeout: 30
     write_timeout: 30
     base_domain: localhost

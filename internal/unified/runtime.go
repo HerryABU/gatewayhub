@@ -66,11 +66,8 @@ func resolve(cp *compiledProfile, req *http.Request) (*compiledSite, *Rule, bool
 		if !siteMatchesHost(s, host) {
 			continue
 		}
-		// 保护 GatewayHub 常驻 Web 控制台：catch-all 站点不得吞掉管理 API 与静态资源；
-		// 显式绑定了域名的站点（如 example.com）则按用户意图完整接管该域名全部路径。
-		if !s.hasHosts && isGatewayOwnPath(path) {
-			continue
-		}
+		// 反向代理独占独立端口，catch-all 站点可完整接管该端口全部路径，
+		// 无需再为聚合端口的管理 API 做路径让位。
 		for j := range s.spec.Rules {
 			r := &s.spec.Rules[j]
 			if ruleMatches(r, req, host, path) {
@@ -79,29 +76,6 @@ func resolve(cp *compiledProfile, req *http.Request) (*compiledSite, *Rule, bool
 		}
 	}
 	return nil, nil, false
-}
-
-// gatewayAdminPrefixes 是 GatewayHub 常驻 Web 控制台实际占用的 API 前缀。
-// 只保护这些路径，避免 catch-all 站点接管控制台；同时允许用户把 /api/ 等
-// 业务前缀正常转发给后端（Nginx 配置里 /api/ 极常见）。
-var gatewayAdminPrefixes = []string{
-	"/api/auth", "/api/settings", "/api/routes", "/api/unified", "/api/setup",
-	"/api/stats", "/api/logs", "/api/health", "/api/security", "/api/backup",
-	"/api/migrate", "/api/isolation", "/api/announcements", "/api/friend-links",
-	"/api/compliance",
-}
-
-func isGatewayOwnPath(p string) bool {
-	if p == "/assets" || strings.HasPrefix(p, "/assets/") ||
-		p == "/login" || p == "/dashboard" || p == "/setup" || p == "/favicon.ico" {
-		return true
-	}
-	for _, prefix := range gatewayAdminPrefixes {
-		if p == prefix || strings.HasPrefix(p, prefix+"/") {
-			return true
-		}
-	}
-	return false
 }
 
 func hostWithoutPort(host string) string {

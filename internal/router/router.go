@@ -208,14 +208,10 @@ func Setup(h *handlers.Handler, dist fs.FS) http.Handler {
 		serveSPA(c, dist, fileServer)
 	})
 
-	// 外层包装：先交给统一网关引擎（Nginx/Caddy/Traefik 语法翻译后的配置），
-	// 未命中时再进入 GatewayHub 原生链路（子路径部署前缀剥离 → Gin → 反代 → SPA）。
+	// 外层包装：聚合端口只走 GatewayHub 原生链路（子路径部署前缀剥离 → Gin → 反代 → SPA）。
+	// 经典反向代理由独立的反向代理端口直接交给 unified.Engine，两端口物理隔离。
 	var engine http.Handler = r
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if h.Unified != nil && h.Unified.Match(req) {
-			h.Unified.ServeHTTP(w, req)
-			return
-		}
 		if p := stripDeployPrefix(req.URL.Path, req.Host, h); p != req.URL.Path {
 			req.URL.Path = p
 			req.URL.RawPath = ""
